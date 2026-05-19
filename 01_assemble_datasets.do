@@ -1,0 +1,59 @@
+clear all
+set more off 
+set maxvar 80000
+
+**# Run R scripts for running geoprocesses and extracting variables
+global run_r 0 
+if $run_r==1 {
+	rscript using "${gsdDo}/analytical_grid_01.R" //create analytical grid
+	rscript using "${gsdDo}/road_network_02.R" //road length within each cell
+	rscript using "${gsdDo}/gaez_suitability_fao_03.R" //FAO cocoa suitability within each cell
+	rscript using "${gsdDo}/market_detection_04.R" //markets count within each cell
+	//rscript using "${gsdDo}/daily_chirps_05.R"
+	rscript using "${gsdDo}/daily_nasa_temp_06.R" //daily temperature time series within each cell
+	rscript using "${gsdDo}/urca_fao_class_07.R" //FAO urban/rural areas within each cell
+	rscript using "${gsdDo}/asis_fao_class_08.R" //FAO drought historical recurrence within each cell
+}
+
+**# Import analytical grid
+qui cd "${gsdTemp}"
+spshape2dta "${gsdTemp}\ghana_grid_005deg.shp", replace 
+
+use "${gsdTemp}\ghana_grid_005deg.dta", clear 
+
+**# Import and merge further analytical datasets created with Google Earth Engine scripts
+local gee_data cocoa_area_ghana_grid          /// cocoa coverage within each cell
+               nightlights_ghana_grid_2024     /// nightlights intensity within each cell
+               protected_area_ghana_grid       /// protected areas within each cell
+               worldpop_agesex_ghana_grid_2025_2030 /// sex and gender and age count by cell
+               soil_quality_nutrients_ghana_grid_isda ///soil nutrients average by cell
+               ghsl_building_height_ghana_grid_2018 //average building height by cell
+
+foreach g of local gee_data {
+    preserve 
+    qui import delimited "G:/My Drive/GEE_exports/`g'.csv", clear
+    qui save "${gsdTemp}/`g'.dta", replace 
+    restore 
+    merge 1:1 cell_id using "${gsdTemp}/`g'.dta", nogen keep(3) assert(3)
+}
+
+**# Merge data from R scripts
+clonevar grid_id = cell_id
+merge 1:1 cell_id using "${gsdTemp}\osm_markets_ghana_grid.dta",              nogen keep(3) assert(3)
+merge 1:1 cell_id using "${gsdTemp}\gaez_cocoa_grid_cell_extraction.dta",     nogen keep(3) assert(3)
+merge 1:1 cell_id using "${gsdTemp}\road_length_ghana_grid_by_cell.dta",      nogen keep(3) assert(3)
+merge 1:1 cell_id using "${gsdTemp}\urca_mode_ghana_grid.dta",                nogen keep(3) assert(3)
+merge 1:1 cell_id using "${gsdTemp}\asis_hdf_c_s1_al30_mode_ghana_grid.dta",  nogen keep(3) assert(3)
+**# Run historical temperature stats within each cell
+global run_wxsum 0 
+if $run_wxsum==1 {
+	qui import delimited "${gsdTemp}\nasa_power_temp_ghana_grid_daily_wide.csv", clear
+	keep cell_id tmean_*
+	wxsum tmean_, ini_month(10) fin_month(03) temp_data gdd_lo(8) gdd_hi(32) keep(cell_id)
+	qui save "${gsdTemp}\temperature_vars.dta", replace 
+}
+merge 1:1 cell_id using "${gsdTemp}\temperature_vars.dta", nogen keep(3) assert(3)
+
+qui save "${gsdTemp}\assembled_dataset_grid.dta", replace
+
+
