@@ -27,6 +27,7 @@ local gee_data cocoa_area_ghana_grid          /// cocoa coverage within each cel
                protected_area_ghana_grid       /// protected areas within each cell
                worldpop_agesex_ghana_grid_2025_2030 /// sex and gender and age count by cell
                soil_quality_nutrients_ghana_grid_isda ///soil nutrients average by cell
+			   elevation_slope_mean_ghana_grid_copernicus_glo30 ///elevation and slope
                ghsl_building_height_ghana_grid_2018 //average building height by cell
 
 foreach g of local gee_data {
