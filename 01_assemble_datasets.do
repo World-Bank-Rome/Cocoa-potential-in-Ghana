@@ -13,6 +13,8 @@ if $run_r==1 {
 	rscript using "${gsdDo}/daily_nasa_temp_06.R" //daily temperature time series within each cell
 	rscript using "${gsdDo}/urca_fao_class_07.R" //FAO urban/rural areas within each cell
 	rscript using "${gsdDo}/asis_fao_class_08.R" //FAO drought historical recurrence within each cell
+	rscript using "${gsdDo}/ghana_energy_infrastructure_09.R" //energy grid and power plant availability
+	rscript using "${gsdDo}/labour_stats_ilo_10.R" //labor stats from ILO (https://zenodo.org/records/20309938)
 }
 
 **# Import analytical grid
@@ -45,15 +47,29 @@ merge 1:1 cell_id using "${gsdTemp}\gaez_cocoa_grid_cell_extraction.dta",     no
 merge 1:1 cell_id using "${gsdTemp}\road_length_ghana_grid_by_cell.dta",      nogen keep(3) assert(3)
 merge 1:1 cell_id using "${gsdTemp}\urca_mode_ghana_grid.dta",                nogen keep(3) assert(3)
 merge 1:1 cell_id using "${gsdTemp}\asis_hdf_c_s1_al30_mode_ghana_grid.dta",  nogen keep(3) assert(3)
-**# Run historical temperature stats within each cell
+merge 1:1 cell_id using "${gsdTemp}\ghana_energy_infrastructure.dta",  nogen keep(3) assert(3)
+qui tostring grid_id, replace
+merge 1:1 grid_id using "${gsdTemp}\ghana_grid_005deg_labour_ilo.dta",  nogen keep(3) assert(3) keepusing(avg_*)
+qui destring grid_id, replace
+
+**# Run historical weather stats within each cell
 global run_wxsum 0 
 if $run_wxsum==1 {
+	*Temperature
 	qui import delimited "${gsdTemp}\nasa_power_temp_ghana_grid_daily_wide.csv", clear
 	keep cell_id tmean_*
-	wxsum tmean_, ini_month(10) fin_month(03) temp_data gdd_lo(8) gdd_hi(32) keep(cell_id)
+	wxsum tmean_, ini_month(10) fin_month(03) temp_data gdd_lo(8) gdd_hi(32) keep(cell_id) lr_years(30)
 	qui save "${gsdTemp}\temperature_vars.dta", replace 
+	
+	*Rainfall
+	qui import delimited "${gsdTemp}\nasa_power_temp_ghana_grid_daily_wide.csv", clear
+	keep cell_id rf_*
+	wxsum rf_*, ini_month(10) fin_month(03) rain_data keep(cell_id) lr_years(30)
+	qui save "${gsdTemp}\rainfall_vars.dta", replace 
+
 }
 merge 1:1 cell_id using "${gsdTemp}\temperature_vars.dta", nogen keep(3) assert(3)
+merge 1:1 cell_id using "${gsdTemp}\rainfall_vars.dta", nogen keep(3) assert(3)
 
 qui save "${gsdTemp}\assembled_dataset_grid.dta", replace
 
