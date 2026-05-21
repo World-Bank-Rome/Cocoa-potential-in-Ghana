@@ -53,6 +53,8 @@ merge 1:1 cell_id using "${gsdTemp}\ghana_energy_infrastructure.dta",  nogen kee
 qui tostring grid_id, replace
 merge 1:1 grid_id using "${gsdTemp}\ghana_grid_005deg_labour_ilo.dta",  nogen keep(3) assert(3) keepusing(avg_*)
 qui destring grid_id, replace
+merge 1:1 cell_id using "${gsdTemp}\ghana_spi12_mk.dta",  nogen keep(3) assert(3)
+
 
 **# Run historical weather stats within each cell
 global run_wxsum 0 
