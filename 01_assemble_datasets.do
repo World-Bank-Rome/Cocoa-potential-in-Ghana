@@ -9,18 +9,20 @@ if $run_r==1 {
 	rscript using "${gsdDo}/road_network_02.R" //road length within each cell
 	rscript using "${gsdDo}/gaez_suitability_fao_03.R" //FAO cocoa suitability within each cell
 	rscript using "${gsdDo}/market_detection_04.R" //markets count within each cell
-	//rscript using "${gsdDo}/daily_chirps_05.R"
+	rscript using "${gsdDo}/daily_chirps_05.R" //rainfall time series extraction for each cell
 	rscript using "${gsdDo}/daily_nasa_temp_06.R" //daily temperature time series within each cell
 	rscript using "${gsdDo}/urca_fao_class_07.R" //FAO urban/rural areas within each cell
 	rscript using "${gsdDo}/asis_fao_class_08.R" //FAO drought historical recurrence within each cell
 	rscript using "${gsdDo}/ghana_energy_infrastructure_09.R" //energy grid and power plant availability
 	rscript using "${gsdDo}/labour_stats_ilo_10.R" //labor stats from ILO (https://zenodo.org/records/20309938)
+	rscript using "${gsdDo}/spi_trend_11.R" // dry conditions history and trend, for each cell
 }
 
 **# Import analytical grid
 qui cd "${gsdTemp}"
 spshape2dta "${gsdTemp}\ghana_grid_005deg.shp", replace 
 
+*Open analytical grid
 use "${gsdTemp}\ghana_grid_005deg.dta", clear 
 
 **# Import and merge further analytical datasets created with Google Earth Engine scripts
