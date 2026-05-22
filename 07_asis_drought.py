@@ -136,9 +136,8 @@ while True:
 
     time.sleep(60)
 
-# Optional visualization in Jupyter / Colab
-# pip install geemap
 
+# pyrefly: ignore [missing-import]
 import geemap
 
 Map = geemap.Map()
@@ -155,3 +154,4 @@ Map.addLayer(
     "HDF",
 )
 
+Map
