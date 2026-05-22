@@ -66,9 +66,8 @@ if $run_wxsum==1 {
 	qui save "${gsdTemp}\temperature_vars.dta", replace 
 	
 	*Rainfall
-	qui import delimited "${gsdTemp}\nasa_power_temp_ghana_grid_daily_wide.csv", clear
-	keep cell_id rf_*
-	wxsum rf_*, ini_month(10) fin_month(03) rain_data keep(cell_id) lr_years(30)
+	qui use "${gsdTemp}\chirps3_rnl_ghana_grid_daily_wide.dta", clear
+	wxsum rf_, ini_month(10) fin_month(03) rain_data keep(cell_id) lr_years(30)
 	qui save "${gsdTemp}\rainfall_vars.dta", replace 
 
 }
