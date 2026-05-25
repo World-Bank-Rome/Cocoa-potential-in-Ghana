@@ -32,6 +32,7 @@ local gee_data cocoa_area_ghana_grid          /// cocoa coverage within each cel
                worldpop_agesex_ghana_grid_2025_2030 /// sex and gender and age count by cell
                soil_quality_nutrients_ghana_grid_isda ///soil nutrients average by cell
 			   elevation_slope_mean_ghana_grid_copernicus_glo30 ///elevation and slope
+			   nex_gddp_cmip6_ghana_grid_median_fixed_cellid ///median climate projections by cell
                ghsl_building_height_ghana_grid_2018 //average building height by cell
 
 foreach g of local gee_data {
@@ -73,6 +74,17 @@ if $run_wxsum==1 {
 }
 merge 1:1 cell_id using "${gsdTemp}\temperature_vars.dta", nogen keep(3) assert(3)
 merge 1:1 cell_id using "${gsdTemp}\rainfall_vars.dta", nogen keep(3) assert(3)
+
+*Label variables
+lab var pr_ssp245_nt "Precipitation change (%), SSP2-4.5, 2021-2040 vs 1995-2014 baseline, median of 5 CMIP6 models"
+lab var pr_ssp245_mt "Precipitation change (%), SSP2-4.5, 2041-2060 vs 1995-2014 baseline, median of 5 CMIP6 models"
+lab var pr_ssp585_nt "Precipitation change (%), SSP5-8.5, 2021-2040 vs 1995-2014 baseline, median of 5 CMIP6 models"
+lab var pr_ssp585_mt "Precipitation change (%), SSP5-8.5, 2041-2060 vs 1995-2014 baseline, median of 5 CMIP6 models"
+
+lab var tx_ssp245_nt "Mean daily Tmax change (°C), SSP2-4.5, 2021-2040 vs 1995-2014 baseline, median of 5 CMIP6 models"
+lab var tx_ssp245_mt "Mean daily Tmax change (°C), SSP2-4.5, 2041-2060 vs 1995-2014 baseline, median of 5 CMIP6 models"
+lab var tx_ssp585_nt "Mean daily Tmax change (°C), SSP5-8.5, 2021-2040 vs 1995-2014 baseline, median of 5 CMIP6 models"
+lab var tx_ssp585_mt "Mean daily Tmax change (°C), SSP5-8.5, 2041-2060 vs 1995-2014 baseline, median of 5 CMIP6 models"
 
 qui save "${gsdTemp}\assembled_dataset_grid.dta", replace
 
