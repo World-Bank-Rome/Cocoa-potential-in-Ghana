@@ -70,7 +70,6 @@ if $run_wxsum==1 {
 	qui use "${gsdTemp}\chirps3_rnl_ghana_grid_daily_wide.dta", clear
 	wxsum rf_, ini_month(10) fin_month(03) rain_data keep(cell_id) lr_years(30)
 	qui save "${gsdTemp}\rainfall_vars.dta", replace 
-
 }
 merge 1:1 cell_id using "${gsdTemp}\temperature_vars.dta", nogen keep(3) assert(3)
 merge 1:1 cell_id using "${gsdTemp}\rainfall_vars.dta", nogen keep(3) assert(3)
