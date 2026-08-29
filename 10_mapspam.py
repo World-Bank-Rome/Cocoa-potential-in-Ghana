@@ -211,8 +211,10 @@ def extract_all(found, grid):
     repeated incremental merges fragment badly at that width."""
     cell_ids = grid["cell_id"].to_numpy()
     columns = {}
+    total = len(found)
 
-    for path, year, variable, crop in found:
+    print(f"\nExtracting {total} rasters...")
+    for i, (path, year, variable, crop) in enumerate(found, start=1):
         _, _, stat = VARIABLES[variable]
         colname = f"spam{year}_{variable.lower()}_{crop.lower()}"
 
@@ -220,6 +222,9 @@ def extract_all(found, grid):
             str(path), grid, [stat], include_cols=["cell_id"], output="pandas"
         )
         columns[colname] = result.set_index("cell_id")[stat].reindex(cell_ids).to_numpy()
+
+        if i % 25 == 0 or i == total:
+            print(f"  {i}/{total} done ({colname})")
 
     return pd.DataFrame({"cell_id": cell_ids, **columns})
 
