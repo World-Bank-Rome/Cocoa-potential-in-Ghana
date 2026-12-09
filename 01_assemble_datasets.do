@@ -64,12 +64,12 @@ if $run_wxsum==1 {
 	*Temperature
 	qui import delimited "${gsdTemp}\nasa_power_temp_ghana_grid_daily_wide.csv", clear
 	keep cell_id tmean_*
-	wxsum tmean_, ini_month(10) fin_month(03) temp_data gdd_lo(8) gdd_hi(32) keep(cell_id) lr_years(30)
+	wxsum tmean_, ini_month(10) fin_month(03) type(temp) heat_threshold(29) gdd_lo(8) gdd_hi(32) keep(cell_id) lr_years(30) shape(wide)
 	qui save "${gsdTemp}\temperature_vars.dta", replace 
 	
 	*Rainfall
 	qui use "${gsdTemp}\chirps3_rnl_ghana_grid_daily_wide.dta", clear
-	wxsum rf_, ini_month(10) fin_month(03) rain_data keep(cell_id) lr_years(30)
+	wxsum rf_, ini_month(10) fin_month(03) type(rain) keep(cell_id) lr_years(30) shape(wide)
 	qui save "${gsdTemp}\rainfall_vars.dta", replace 
 }
 merge 1:1 cell_id using "${gsdTemp}\temperature_vars.dta", nogen keep(3) assert(3)
