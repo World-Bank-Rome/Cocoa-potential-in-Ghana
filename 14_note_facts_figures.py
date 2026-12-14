@@ -39,11 +39,13 @@ def load():
     want = ["cell_id", "lon", "lat", "is_ntrr", "are_km2", "area_ha_2020", "area_ha_2023",
             "spam2020_h_coco", "spam2020_p_coco", "spam2020_y_coco", "ph_h2o_0_20", "soc_gkg_0_20",
             "elev_mean_m", "hdf_mode_pct", "sens_slope", "trend_dir", "mk_sig10",
-            "pop_2025_total", "avg_empl_agri", "avg_empl_total", "road_density_km_per_km2",
+            "pop_2025_total", "avg_empl_agri", "avg_empl_total", "avg_unemployed", "avg_wap_total",
+            "avg_neet", "avg_wap_youth", "road_density_km_per_km2",
             "road_km_group_major", "mkt_cnt_mktplace", "dist_near_mkt_km", "urca_mode_class",
             "elec_grid_km", "dist_pp_km", "dist_solar_km", "ntl_mean_2024", "pa_share"]
     want += [v for v in names if v.startswith(("g_si_", "g_ay_y1140", "tx_ssp", "pr_ssp"))]
     want += [v for v in names if v.startswith(("total_", "heatdays_")) and v[-4:].isdigit()]
+    want += [v for v in names if v.startswith("pop_2025_") and v[-2:] in ("15", "20", "25", "30", "35", "40", "45", "50", "55", "60")]
     d = pd.read_stata(DTA, columns=want, convert_categoricals=False)
     t = pd.read_stata(TOPSIS, columns=["cell_id", "eligible", "prod_score", "vc_score", "labor_score",
                                        "cocoa_vc_exp_score", "priority_class", "vc_exp_typology",
@@ -56,6 +58,13 @@ def load():
     d["ay_1140"] = d.filter(regex=r"^g_ay_y1140").mean(axis=1)
     d["popdens"] = d.pop_2025_total / d.are_km2
     d["popdens_map"] = d.popdens.clip(lower=5)  # log scale cannot show zero
+    # Labour: WorldPop working-age (15-64) density; ILO rates under 2019 ICLS definitions
+    d["wap1564"] = d.filter(regex=r"^pop_2025_[fm]_(15|20|25|30|35|40|45|50|55|60)$").sum(axis=1)
+    d["wapdens_map"] = (d.wap1564 / d.are_km2).clip(lower=3)
+    d["labforce"] = d.avg_empl_total + d.avg_unemployed
+    d["lfpr"] = (100 * d.labforce / d.avg_wap_total).clip(upper=100)
+    d["urate"] = (100 * d.avg_unemployed / d.labforce).clip(upper=100)
+    d["neet_rate"] = (100 * d.avg_neet / d.avg_wap_youth).clip(upper=100)
     return d
 
 
@@ -124,6 +133,11 @@ def facts(d):
         "popdens_cocoa_w": wmean(i.popdens, w), "popdens_national": i.pop_2025_total.sum() / i.are_km2.sum(),
         "agri_empl_share_cocoa_w": wmean(i.avg_empl_agri / i.avg_empl_total, w),
         "agri_empl_share_noncocoa": (i.avg_empl_agri / i.avg_empl_total)[i.cocoa_share < 0.01].mean(),
+        "wapdens_cocoa_w": wmean(i.wap1564 / i.are_km2, w), "wapdens_national": i.wap1564.sum() / i.are_km2.sum(),
+        "lfpr_cocoa_w": wmean(i.lfpr, w), "lfpr_national": 100 * i.labforce.sum() / i.avg_wap_total.sum(),
+        "urate_cocoa_w": wmean(i.urate, w), "urate_national": 100 * i.avg_unemployed.sum() / i.labforce.sum(),
+        "neet_cocoa_w": wmean(i.neet_rate, w), "neet_national": 100 * i.avg_neet.sum() / i.avg_wap_youth.sum(),
+        "ilo_missing_interior_cells": int(i.avg_empl_total.isna().sum()),
         "share_cocoa_urca_lt1h": w[urban_1h].sum() / w.sum(),
         "dist_market_cocoa_w_km": wmean(i.dist_near_mkt_km, w),
         "cells_with_marketplace": int((i.mkt_cnt_mktplace > 0).sum()),
@@ -224,8 +238,8 @@ def figures(d, regions, districts):
     grid4(i, regions, [
         dict(col="cocoa_share", title="(a) Cocoa footprint, 2023", cmap=SEQ, vmin=0, vmax=0.6,
              label="Share of cell (FDP, p >= 0.90)"),
-        dict(col="spam2020_y_coco", title="(b) Cocoa yield, 2020", cmap=SEQ, vmin=200, vmax=900,
-             label="kg/ha (MapSPAM; grey: cocoa < 1% of cell)", mask=i.spam2020_h_coco >= i.are_km2),
+        dict(col="spam2020_y_coco", title="(b) Cocoa yield, 2020 (modelled)", cmap=SEQ, vmin=200, vmax=900,
+             label="kg/ha (MapSPAM model estimate; grey: cocoa < 1% of cell)", mask=i.spam2020_h_coco >= i.are_km2),
         dict(col="gsi_1140", title="(c) GAEZ suitability, 2011-40", cmap=SEQ, vmin=0, vmax=1,
              label="Index 0-1 (ensemble mean)"),
         dict(col="ph_h2o_0_20", title="(d) Topsoil pH, 0-20 cm", cmap=SEQ, vmin=4.5, vmax=7.5,
@@ -254,9 +268,20 @@ def figures(d, regions, districts):
              label="nW/cm2/sr (VIIRS, log)"),
     ], FIG / "fig4_people_connectivity_energy.png")
 
+    grid4(i, regions, [
+        dict(col="wapdens_map", title="(a) Working-age population, 2025", cmap=SEQ, norm=LogNorm(3, 1500),
+             label="people aged 15-64 per km2 (WorldPop, log)"),
+        dict(col="lfpr", title="(b) Labour force participation", cmap=SEQ, vmin=15, vmax=65,
+             label="% of people aged 15+ (ILO, 2021 census base)"),
+        dict(col="urate", title="(c) Unemployment rate", cmap=WARM, vmin=0, vmax=12,
+             label="% of labour force (ILO, 2021 census base)"),
+        dict(col="neet_rate", title="(d) Youth not in work or school", cmap=WARM, vmin=15, vmax=65,
+             label="% of people aged 15-24 (ILO, NEET)"),
+    ], FIG / "fig6_labour.png")
+
     fig, axes = plt.subplots(1, 2, figsize=(8, 4.6))
     panel(axes[0], i, "cocoa_vc_exp_score", "(a) Balanced priority score", "viridis",
-          "TOPSIS score (0.5 production + 0.5 value chain)", vmin=0.1, vmax=0.6,
+          "TOPSIS score (0.5 land potential + 0.5 value chain)", vmin=0.1, vmax=0.6,
           regions=regions, mask=i.eligible == 1)
     cols = ["#1a9850", "#91cf60", "#4575b4", "#fee08b"]
     typ = i.vc_exp_typology.where(i.vc_exp_typology <= 4)
@@ -271,8 +296,8 @@ def figures(d, regions, districts):
     ax.set_xticks([]), ax.set_yticks([])
     for s in ax.spines.values():
         s.set_visible(False)
-    names = ["High production and value-chain scores", "Production potential, weak value chain",
-             "Value-chain readiness, weaker production case", "Lower priority", "Excluded (protected or unsuitable)"]
+    names = ["High land-potential and value-chain scores", "Land potential, weak value chain",
+             "Value-chain readiness, weaker land potential", "Lower priority", "Excluded (protected or unsuitable)"]
     handles = [plt.Rectangle((0, 0), 1, 1, color=c) for c in cols + [GREY]]
     ax.legend(handles, names, loc="upper center", bbox_to_anchor=(0.5, -0.02), fontsize=6.5, frameon=False, ncol=1)
     fig.tight_layout()
