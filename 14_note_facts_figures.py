@@ -258,8 +258,8 @@ def figures(d, regions, districts):
     ], FIG / "fig3_climate.png")
 
     grid4(i, regions, [
-        dict(col="popdens_map", title="(a) Population density, 2025", cmap=SEQ, norm=LogNorm(5, 2000),
-             label="people per km2 (WorldPop, log)"),
+        dict(col="road_density_km_per_km2", title="(a) Road density, all classes", cmap=SEQ, vmin=0, vmax=1.5,
+             label="km per km2 (OSM, May 2026)"),
         dict(col="dist_near_mkt_km", title="(b) Distance to nearest OSM market", cmap=SEQ + "_r", vmin=0, vmax=40,
              label="km (OSM)"),
         dict(col="elec_grid_km", title="(c) Electricity lines in cell", cmap=SEQ, vmin=0, vmax=30,
