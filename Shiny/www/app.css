@@ -7,14 +7,15 @@
 :root { --layer-opacity: 0.85; }
 .leaflet-polygons-pane { opacity: var(--layer-opacity); }
 #opacity-ctrl {
-  position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); z-index: 1100;
+  position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); z-index: 1100; width: max-content; max-width: 96vw;
   display: flex; align-items: center; gap: 8px; padding: 5px 14px;
   background: rgba(255,255,255,0.94); border-radius: 18px; box-shadow: 0 1px 6px rgba(0,0,0,0.25);
   font-size: 12px;
 }
 #opacity-ctrl label { margin: 0; font-weight: 600; }
 .modal-open #opacity-ctrl, .modal-open #click-hint { display: none !important; }
-#opacity-ctrl input { width: 140px; margin: 0; }
+#opacity-ctrl input { margin: 0; }
+#layer-opacity { width: 140px; }
 #layer-opacity-val { min-width: 32px; text-align: right; }
 #click-hint {
   position: fixed; top: 58px; left: 50%; transform: translateX(-50%); z-index: 1100;
@@ -36,7 +37,7 @@
 /* ---- Tablets and phones ---- */
 @media (max-width: 991px) {
   .app-logo { height: 28px; }
-  #opacity-ctrl input { width: 110px; }
+  #layer-opacity { width: 110px; }
 }
 @media (max-width: 767px) {
   /* columns stack: indicator weights above, map below at a usable height */
@@ -59,6 +60,7 @@
 /* ---- Protected-area exclusion (PTI tab) and satellite toggle ---- */
 #pa-ctrl { display: flex; align-items: center; gap: 5px; padding-left: 10px; margin-left: 4px; border-left: 1px solid #ccc; }
 #pa-ctrl label { font-weight: 600; margin: 0; }
+#pa_note { color: #555; padding-left: 8px; }
 #pa-ctrl input[type=number] { width: 52px; padding: 1px 3px; }
 .sat-toggle a { width: auto !important; padding: 0 8px; font-size: 12px; font-weight: 600; }
 .sat-toggle a.on { background: #1f5c99; color: #fff; }

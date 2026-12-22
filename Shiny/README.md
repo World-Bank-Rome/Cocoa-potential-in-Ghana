@@ -67,6 +67,8 @@ the left of the top bar in file-name order, so name them `1_worldbank.png`, `2_i
 
 `app.R` replaces two devPTIpack functions so that indicators are standardized before they are weighted (Finn and Masaki 2020). devPTIpack 0.0.0.9981 does it the other way round, which cancels the size of the weights. The same block keeps the 20 small urban districts that hold no display block, which the package would otherwise leave without a score. Remove the block at the top of `app.R` once the package is fixed.
 
+`pti_page()` in `app.R` replaces `mod_ptipage_newsrv`. In the package, a preset scheme in the workbook (`weights_table`) hides every scheme the user saves, so the map never changes. `pti_page()` calls the same modules but takes the preset out first, loads it into the weights table, and applies the protected-area rule after that table, which would otherwise reset to 0. The lowest threshold is 5 percent, because below that every region is excluded.
+
 ## Known limits
 
 - No PDF indicator atlas (needs pandoc, not installed).

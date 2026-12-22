@@ -95,9 +95,9 @@ ui <- navbarPage(
         span(id = "pa-ctrl", title = "Places whose protected-area share reaches the threshold get no priority",
              tags$input(id = "pa_excl", type = "checkbox", checked = NA),
              tags$label(`for` = "pa_excl", "Exclude protected areas from"),
-             tags$input(id = "pa_thr", type = "number", value = 90, min = 0, max = 100, step = 5,
+             tags$input(id = "pa_thr", type = "number", value = 90, min = 5, max = 100, step = 5,
                         `aria-label` = "Protected-area share threshold, percent"),
-             span("% of area"))),
+             span("% of area"), textOutput("pa_note", inline = TRUE))),
     div(id = "click-hint", "Tip: click a place on the map to see its profile across the four domains.")
   ),
   tabPanel("PTI", cicerone::use_cicerone(),
@@ -125,27 +125,86 @@ ui <- navbarPage(
                p("The priority scores for a scheme you build can be downloaded from the PTI tab (links above the indicator list).")))
 )
 
+# ---- PTI page ---------------------------------------------------------------------------------
+# Same modules, in the same order, as devPTIpack::mod_ptipage_newsrv, which fails when the
+# workbook holds a preset scheme (weights_table): it appends the saved weights to a list that
+# already has the preset under the same name, so the calculation always reads the preset.
+# Here the preset is taken out first and then:
+# - it is loaded into the weights table, so users edit the scheme they see on the map;
+# - saved schemes replace it or are added next to it, and the scheme just saved is shown;
+# - protected places are blanked after the weights table, which otherwise resets to 0.
+# Returns a short note on why places are grey.
+pti_page <- function(id, base, excluded, active_tab, shapes_path) moduleServer(id, function(input, output, session) {
+  pkg    <- asNamespace("devPTIpack")
+  shp    <- reactive(shp_dta)
+  preset <- base$weights_clean
+  base$weights_clean <- NULL
+
+  opened <- pkg$mod_tab_open_first_newserv(NULL, active_tab, "PTI")
+  edited <- pkg$mod_wt_inp_server(NULL, input_dta = reactive(base), shapes_path = shapes_path, mtdtpdf_path = NULL,
+                                  plotted_dta = reactive(plotted()$pre_map_dta()))
+  pkg$mod_waiter_newsrv(NULL, show_waiter = TRUE, tab_opened = opened,
+                        hide_invalidator = reactive(req(isTruthy(edited()$curr_wt$weight))))
+
+  load_preset <- function() {
+    updateTextInput(session, "existing.weights.name", value = names(preset)[1])
+    Map(function(v, w) updateNumericInput(session, v, value = w), preset[[1]]$var_code, preset[[1]]$weight)
+  }
+  observeEvent(input[[preset[[1]]$var_code[1]]], load_preset(), once = TRUE)       # table is on screen
+  observeEvent(input$weights.reset, session$onFlushed(load_preset, once = TRUE))   # after the package's own reset
+
+  wt <- reactive({
+    x <- edited()
+    schemes <- preset
+    schemes[names(x$weights_clean)] <- x$weights_clean
+    x$weights_clean <- schemes
+    for (lv in names(excluded())) x[[lv]][excluded()[[lv]], intersect(ind$var_code, names(x[[lv]]))] <- NA
+    x
+  })
+  scores  <- pkg$mod_calc_pti2_server(NULL, shp_dta = shp, input_dta = reactive(base), wt_dta = wt)
+  plotted <- pkg$mod_plot_pti2_srv(NULL, shp_dta = shp, map_dta = scores, wt_dta = wt, active_tab = active_tab,
+                                   target_tabs = "PTI", metadata_path = NULL, shapes_path = shapes_path)
+
+  # Show the scheme just saved, at the map level on screen
+  level_shown <- reactive({
+    hit <- regmatches(g <- as.character(tail(unlist(input$leaf_id_groups), 1)), regexpr("[A-Za-z]+(?=\\)$)", g, perl = TRUE))
+    if (length(hit)) hit else "Grid"
+  })
+  saved <- reactiveVal(NULL)
+  observeEvent(input$weights.save, saved(input$existing.weights.name))
+  observeEvent(plotted()$pre_map_dta(), {
+    groups <- vapply(plotted()$pre_map_dta(), function(m) sprintf("%s (%s)", m$pti_codes, m$admin_level), "")
+    target <- sprintf("%s (%s)", req(saved()), level_shown())
+    if (target %in% groups)
+      leaflet::leafletProxy("leaf_id") |> leaflet::hideGroup(setdiff(groups, target)) |> leaflet::showGroup(target)
+    saved(NULL)
+  }, priority = -10)
+
+  reactive({
+    lv <- levels[[level_shown()]]
+    m <- Filter(function(m) m$admin_level == level_shown(), req(plotted()$pre_map_dta()))
+    shown <- vapply(m, function(m) sprintf("%s (%s)", m$pti_codes, m$admin_level), "") %in% unlist(input$leaf_id_groups)
+    grey  <- sum(is.na(m[[if (any(shown)) which(shown)[1] else 1]]$pti_dta$pti_score))
+    out   <- sum(excluded()[[lv]])
+    sprintf("Grey: %d protected, %d no data", out, grey - out)
+  })
+})
+
 # ---- Server ---------------------------------------------------------------------------------
 server <- function(input, output, session) {
   active_tab <- reactive(input$tabpan)
   shapes_path <- normalizePath("app-data/shapes.rds")
 
-  # Protected-area exclusion: places whose protected share reaches the threshold get all
-  # indicator values set to NA, so devPTIpack leaves them out of the z-scores and gives them no priority.
-  pti_dta <- reactive({
-    thr <- suppressWarnings(as.numeric(input$pa_thr))
-    if (!isTRUE(input$pa_excl) || is.na(thr)) return(inp_dta)
-    x <- inp_dta
-    for (lv in unname(levels)) {
-      drop <- !is.na(x[[lv]]$pa_share_pct) & x[[lv]]$pa_share_pct >= thr
-      x[[lv]][drop, intersect(ind$var_code, names(x[[lv]]))] <- NA
-    }
-    x
+  # Protected-area exclusion: TRUE for places whose protected share reaches the threshold (5% at least:
+  # below that every region drops out, and the package would fill them with grid averages)
+  excluded <- reactive({
+    thr <- if (isTRUE(input$pa_excl)) suppressWarnings(as.numeric(input$pa_thr)) else NA
+    lapply(inp_dta[unname(levels)], function(d) !is.na(thr) & !is.na(d$pa_share_pct) & d$pa_share_pct >= max(thr, 5))
   }) |> debounce(800)
 
-  plt_dta <- mod_ptipage_newsrv("pagepti", inp_dta = pti_dta, shp_dta = reactive(shp_dta),
-                                show_waiter = TRUE, shapes_path = shapes_path, mtdtpdf_path = NULL,
-                                active_tab = active_tab, target_tabs = "PTI")
+  pti_note <- pti_page("pagepti", inp_dta, excluded, active_tab, shapes_path)
+  output$pa_note <- renderText(pti_note())
+
   mod_dta_explorer2_server("explorer_page", shp_dta = reactive(shp_dta), input_dta = reactive(inp_dta),
                            active_tab = active_tab, target_tabs = "Data explorer",
                            mtdtpdf_path = NULL, shapes_path = shapes_path,
