@@ -1,0 +1,65 @@
+/* ---- Top bar ---- */
+.app-brand { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+.app-logo  { height: 34px; width: auto; }
+.navbar { margin-bottom: 0; }
+
+/* ---- Colour layer opacity: polygons sit in the "polygons" map pane ---- */
+:root { --layer-opacity: 0.85; }
+.leaflet-polygons-pane { opacity: var(--layer-opacity); }
+#opacity-ctrl {
+  position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); z-index: 1100;
+  display: flex; align-items: center; gap: 8px; padding: 5px 14px;
+  background: rgba(255,255,255,0.94); border-radius: 18px; box-shadow: 0 1px 6px rgba(0,0,0,0.25);
+  font-size: 12px;
+}
+#opacity-ctrl label { margin: 0; font-weight: 600; }
+.modal-open #opacity-ctrl, .modal-open #click-hint { display: none !important; }
+#opacity-ctrl input { width: 140px; margin: 0; }
+#layer-opacity-val { min-width: 32px; text-align: right; }
+#click-hint {
+  position: fixed; top: 58px; left: 50%; transform: translateX(-50%); z-index: 1100;
+  background: rgba(31,92,153,0.92); color: #fff; padding: 5px 12px; border-radius: 14px; font-size: 12px;
+  pointer-events: none; transition: opacity 0.6s;
+}
+
+/* The country level has no indicators by design; hide the package's notice about it */
+#shiny-notification-dropped-admin-levels { display: none; }
+
+/* ---- Text pages ---- */
+.doc-page { max-width: 920px; margin: 0 auto; padding: 18px 18px 60px; font-size: 15px; line-height: 1.55; }
+.doc-page h2 { margin-top: 28px; }
+.doc-page h3 { margin-top: 24px; color: #1f5c99; }
+.fig-note { font-size: 12.5px; color: #555; }
+.dl-table td, .dl-table th { vertical-align: top; }
+.dl-table a { font-weight: 600; word-break: break-all; }
+
+/* ---- Tablets and phones ---- */
+@media (max-width: 991px) {
+  .app-logo { height: 28px; }
+  #opacity-ctrl input { width: 110px; }
+}
+@media (max-width: 767px) {
+  /* columns stack: indicator weights above, map below at a usable height */
+  .leaflet-container { height: 72vh !important; min-height: 380px; }
+  .navbar-brand { font-size: 16px; padding: 12px 10px; }
+  #click-hint { top: auto; bottom: 58px; max-width: 92vw; text-align: center; }
+  #opacity-ctrl { bottom: 8px; padding: 4px 10px; }
+  #opacity-ctrl label { display: none; }
+  .leaflet-control-layers, .info.legend { font-size: 11px; max-width: 48vw; }
+  /* compact "Number of bins" box so it does not cover the map */
+  [id$="nbins_panel"], #nbins_panel { width: 150px !important; padding: 4px 6px !important; font-size: 11px; }
+  [id$="nbins_panel"] .control-label span ~ *, [id$="nbins_panel"] i { display: none; }
+  [id$="nbins_panel"] input { height: 26px; padding: 2px 6px; }
+  .leaflet-control-layers-expanded { max-height: 30vh; overflow-y: auto; }
+  .modal-dialog { margin: 8px; }
+  .doc-page { font-size: 14.5px; padding: 12px 12px 60px; }
+  .doc-page table { display: block; overflow-x: auto; }
+}
+
+/* ---- Protected-area exclusion (PTI tab) and satellite toggle ---- */
+#pa-ctrl { display: flex; align-items: center; gap: 5px; padding-left: 10px; margin-left: 4px; border-left: 1px solid #ccc; }
+#pa-ctrl label { font-weight: 600; margin: 0; }
+#pa-ctrl input[type=number] { width: 52px; padding: 1px 3px; }
+.sat-toggle a { width: auto !important; padding: 0 8px; font-size: 12px; font-weight: 600; }
+.sat-toggle a.on { background: #1f5c99; color: #fff; }
+@media (max-width: 767px) { #pa-ctrl label { display: none; } }

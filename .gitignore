@@ -1,0 +1,9 @@
+# Local R files
+.Rhistory
+.RData
+
+# Dashboard: generated data and deployment record
+Shiny/app-data/
+Shiny/www/downloads/
+Shiny/rsconnect/
+Shiny/renv.lock
