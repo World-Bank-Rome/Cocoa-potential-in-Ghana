@@ -65,3 +65,7 @@
 .sat-toggle a { width: auto !important; padding: 0 8px; font-size: 12px; font-weight: 600; }
 .sat-toggle a.on { background: #1f5c99; color: #fff; }
 @media (max-width: 767px) { #pa-ctrl label { display: none; } }
+#wt_share { font-size: 12px; color: #333; text-align: right; }
+/* Legend: green stripes for protected places (same as the map), and clear of the control bar */
+#pagepti-leaf_id .legend i[style*="#1b7837"] { background: repeating-linear-gradient(-45deg, #1b7837 0 2.4px, #e3f3e4 2.4px 5px) !important; }
+#pagepti-leaf_id .leaflet-bottom.leaflet-left { bottom: 52px; }

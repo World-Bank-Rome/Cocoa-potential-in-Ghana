@@ -4,11 +4,11 @@ This dashboard ranks places in Ghana by their potential to support a competitive
 
 ### How to use it
 
-- **PTI tab.** The default scheme is loaded in the weights table. Change any weight and click the green button to redraw the map; the map does not change until you save. Keep the name to modify the default scheme, or type a new name to add a second scheme next to it. Reset PTI brings the default back. A positive weight means higher values raise priority; a negative weight means they lower it. Use the layer list at the bottom right of the map to switch between regions (admin 1), districts (admin 2) and grid cells (level 3). Ghana's official boundary set (OCHA, 2021) stops at districts, so the grid serves as the third level.
+- **PTI tab.** The default scheme is loaded in the weights table. Change any weight and click the green button to redraw the map; the map does not change until you save. Keep the name to modify the default scheme, or type a new name to add a second scheme next to it. Reset PTI brings the default back. A positive weight means higher values raise priority; a negative weight means they lower it. The line above the table shows how the total weight is split across the four domains (see What the weights mean). Use the layer list at the bottom right of the map to switch between regions (admin 1), districts (admin 2) and grid cells (level 3). Ghana's official boundary set (OCHA, 2021) stops at districts, so the grid serves as the third level.
 - **Data explorer tab.** One indicator at a time. The blue dot next to an indicator name in the PTI tab shows its unit, source and why it matters.
 - **Click any region, district or cell** to see its profile across the four domains as a radar chart.
 - **Layer transparency and satellite view.** Use the slider at the bottom of the map to see the base map through the colours, and the Satellite button at the top left of the map to switch to satellite imagery (Esri World Imagery).
-- **Protected areas.** In the PTI tab, the box next to the opacity slider excludes from the index every place whose protected-area share reaches the threshold (90 percent by default). Excluded places get no priority, show in grey and do not enter the averages used to standardize the indicators. Untick the box or change the threshold to see the effect.
+- **Protected areas.** In the PTI tab, the box next to the opacity slider excludes from the index every place whose protected-area share reaches the threshold (90 percent by default). Excluded places are not ranked, show as green stripes and do not enter the averages used to standardize the indicators. Untick the box or change the threshold to see the effect.
 - **Download tab.** The full-resolution grid (0.05 degree cells), the indicator dictionary and the region and district tables.
 
 ### How the priority index works
@@ -19,7 +19,16 @@ The index is the World Bank's Project Targeting Index (PTI), built in the order 
 2. **Indicators.** All indicators are built on a 0.05 degree grid (about 5.5 km) and summed or averaged directly from the grid to each district and region, by exact area overlap. They are grouped in four domains: A. cocoa production and climate, B. labour availability, C. value-chain potential and D. safeguards.
 3. **Standardization.** Each indicator is converted to a z-score, its difference from the mean divided by the standard deviation, computed separately among the places at each map level. This comes first, so that no indicator counts for more because of its unit or its spread.
 4. **Weighting.** Each z-score is multiplied by its weight and the results are added up. The sign of a weight sets the direction of an indicator and its size sets how much it counts: a weight of 2 counts twice as much as a weight of 1.
-5. **Priority classes.** Places are ranked and split into equal-sized groups. The highest index is Priority 1. A place with a missing value for a weighted indicator gets no priority and shows in grey. On the grid this is mostly land where the FAO drought indicator has no value because it covers cropland only, much of it in and around the parks of the north; these places stay grey even when the protected-area rule is off. The note next to the rule counts both reasons.
+5. **Priority classes.** Places are ranked and split into equal-sized groups. The highest index is Priority 1. Following the devPTIpack guidance, a place with a missing value for a weighted indicator gets no priority and shows in grey as "No data". An indicator with zero weight never turns a place grey.
+
+### What the weights mean
+
+A weight says how many points the index gains when an indicator is one standard deviation above the average place. In Techiman Municipal, for example, labour force participation is 60.6 percent against a district average of 47.8 percent, which is 1.13 standard deviations above it. With a weight of 2 this adds 2.26 points to the index; with a weight of 1 it would add 1.13.
+
+- **The sign is the direction.** A positive weight raises priority where the indicator is high, a negative weight lowers it, and zero leaves the indicator out.
+- **The size is relative.** With weights of 2 and 1, one standard deviation of the first indicator makes up for two of the second. Raising one weight makes every other indicator count for less.
+- **Weights do not have to add up to 1 or 100.** Multiplying all of them by the same number gives the same ranking and the same map. To read a weight as a percentage, divide it by the sum of all weights without their signs. That sum is 19 in the default scheme, so a weight of 1 is 5 percent of the total, a weight of 2 is 11 percent and each main domain is 32 percent.
+- **The index has no unit.** It is only used to rank places, so a score from one scheme cannot be compared with a score from another.
 
 Weights are a judgement, not a measurement. The devPTIpack guidance is to agree them by experimenting in the dashboard, testing how far the top areas move under other reasonable weights, and settling them with task teams and government counterparts. The index is a first screen: land tenure, local feasibility and field knowledge still decide where an investment can work.
 
@@ -47,7 +56,7 @@ To keep the map fast, the grid level shows 0.1 degree blocks (about 11 km); the 
 - **Labour market indicators** come from gridded data shared by the ILO for this work, downscaled from the 2021 census to about 0.5 km with remote sensing and a random forest model (Jin et al. 2026). The model is less precise for agricultural employment than for other categories.
 - **Climate projections, suitability and temperature** are coarser than a grid cell, so neighbouring cells share values.
 - **Markets and roads** come from OpenStreetMap, which is less complete in rural areas. **Night-time lights** proxy economic activity, not reliable power supply.
-- **Drought frequency** is missing for some cells (71 of the 1,991 display cells), which therefore get no priority.
+- **Missing values.** Five of the indicators have gaps on the grid map (1,991 cells). Modelled cocoa yield has no value in 880 cells, because it is only shown where MapSPAM reports at least 1 hectare of cocoa harvested. Drought frequency has none in 71 cells, because the FAO index covers cropland only. Population growth and the working-age and youth shares have none in 6 cells. Giving weight to cocoa yield therefore turns much of the north grey; cocoa production has a value in every cell, close to zero where there is almost no cocoa, and can be weighted without this effect.
 - **The rainfall trend** currently covers 1981 to 2011.
 
 ### Sources

@@ -11,11 +11,13 @@ library(devPTIpack)   # remotes::install_github("worldbank/devPTIpack")
 
 options("golem.app.prod" = TRUE)
 sf_use_s2(FALSE)      # planar point-in-polygon on the simplified shapes
+pa_colour <- "#1b7837"  # protected places; drawn as green stripes on the PTI map
 
 # Finn and Masaki (2020): standardize each indicator first, then weight, then sum.
 # devPTIpack 0.0.0.9981 weights first and standardizes after, which cancels the size of
 # the weights and keeps only their sign. Weight the z-scores instead; the package's own
 # standardization step then passes them through. Drop this once the package is fixed.
+# As in the package, a place with no value for a weighted indicator gets no score ("No data").
 local({
   ns <- asNamespace("devPTIpack")
   standardize <- ns$get_scores_data
@@ -38,6 +40,30 @@ local({
   assignInNamespace("get_mt", function(country_shapes) {
     codes <- lapply(country_shapes, function(s) dplyr::select(sf::st_drop_geometry(s), dplyr::matches("admin\\dPcod")))
     Reduce(function(x, y) dplyr::full_join(x, y, by = names(x)), unname(codes))
+  }, ns = "devPTIpack")
+
+  # Protected places carry the score NaN (set in pti_page), places with missing data carry NA.
+  # Give NaN its own colour, legend entry, label and name in the downloads; NA stays "No data".
+  finish_labels <- ns$complete_pti_labels
+  assignInNamespace("complete_pti_labels", function(dta) {
+    if (!isTruthy(dta)) return(dta)
+    finish_labels(lapply(dta, function(m) {
+      pa  <- is.nan(m$pti_dta$pti_score)
+      if (!any(pa)) return(m)
+      leg <- m$leg
+      if (!anyNA(m$pti_dta$pti_score[!pa])) {      # the package added "No data" for the NaN only
+        keep <- !is.na(leg$our_values)
+        for (k in c("our_values", "our_labels", "our_labels_category")) m$leg[[k]] <- leg[[k]][keep]
+      }
+      name <- "Protected area (excluded)"
+      m$leg$our_values          <- c(m$leg$our_values, NaN)
+      m$leg$our_labels          <- c(m$leg$our_labels, paste(name, sum(pa)))   # the count makes the map redraw
+      m$leg$our_labels_category <- c(m$leg$our_labels_category, name)
+      m$leg$pal                 <- function(x) ifelse(is.nan(x), pa_colour, leg$pal(x))
+      m$leg$recode_function     <- function(x) ifelse(is.nan(x), name, leg$recode_function(x))
+      m$pti_dta$pti_label[pa]   <- sub("<strong>No data</strong>", "<strong>none</strong>", m$pti_dta$pti_label[pa])
+      m
+    }))
   }, ns = "devPTIpack")
 })
 
@@ -87,12 +113,17 @@ ui <- navbarPage(
   header = tagList(
     golem_add_external_resources(),
     tags$head(tags$link(rel = "stylesheet", href = "app.css"), tags$script(src = "app.js")),
+    # Green stripes for protected places; places with no data keep the package's grey
+    HTML('<svg width="0" height="0" style="position:absolute" aria-hidden="true"><pattern id="pa-stripes" width="5" height="5"
+      patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="#e3f3e4"/>
+      <rect width="2.4" height="5" fill="#1b7837"/></pattern></svg>
+      <style>#pagepti-leaf_id path[fill="#1b7837"] { fill: url(#pa-stripes); }</style>'),
     div(id = "opacity-ctrl", title = "Colour layer opacity",
         tags$label(`for` = "layer-opacity", "Layer opacity"),
         tags$input(id = "layer-opacity", type = "range", min = 10, max = 100, value = 85, step = 5,
                    `aria-label` = "Colour layer opacity, percent"),
         span(id = "layer-opacity-val", "85%"),
-        span(id = "pa-ctrl", title = "Places whose protected-area share reaches the threshold get no priority",
+        span(id = "pa-ctrl", title = "Places whose protected-area share reaches the threshold are not ranked and show as green stripes",
              tags$input(id = "pa_excl", type = "checkbox", checked = NA),
              tags$label(`for` = "pa_excl", "Exclude protected areas from"),
              tags$input(id = "pa_thr", type = "number", value = 90, min = 5, max = 100, step = 5,
@@ -110,7 +141,7 @@ ui <- navbarPage(
            div(class = "doc-page",
                HTML(markdown(about_parts[1])),
                plotOutput("weights_plot", height = "480px"),
-               p(class = "fig-note", "Weights in the default scheme. Green raises priority, red lowers it. Indicators with zero weight are not shown but can be added in the PTI tab."),
+               p(class = "fig-note", "Weights in the default scheme, with the share of the total weight in brackets. Green raises priority, red lowers it. Indicators with zero weight are not shown but can be added in the PTI tab."),
                HTML(markdown(about_parts[2])))),
   tabPanel("Download",
            div(class = "doc-page",
@@ -133,7 +164,7 @@ ui <- navbarPage(
 # - it is loaded into the weights table, so users edit the scheme they see on the map;
 # - saved schemes replace it or are added next to it, and the scheme just saved is shown;
 # - protected places are blanked after the weights table, which otherwise resets to 0.
-# Returns a short note on why places are grey.
+# Returns a short note on how many places are protected and how many have no data.
 pti_page <- function(id, base, excluded, active_tab, shapes_path) moduleServer(id, function(input, output, session) {
   pkg    <- asNamespace("devPTIpack")
   shp    <- reactive(shp_dta)
@@ -161,7 +192,15 @@ pti_page <- function(id, base, excluded, active_tab, shapes_path) moduleServer(i
     for (lv in names(excluded())) x[[lv]][excluded()[[lv]], intersect(ind$var_code, names(x[[lv]]))] <- NA
     x
   })
-  scores  <- pkg$mod_calc_pti2_server(NULL, shp_dta = shp, input_dta = reactive(base), wt_dta = wt)
+  calc    <- pkg$mod_calc_pti2_server(NULL, shp_dta = shp, input_dta = reactive(base), wt_dta = wt)
+  scores  <- reactive(if (!is.null(calc())) lapply(calc(), function(m) {        # NaN marks protected, NA stays "no data"
+    lv  <- levels[unname(m$admin_level)]
+    if (is.na(lv)) return(m)                              # the empty country level
+    key <- sub("_.*", "Pcod", lv)
+    out <- m$pti_data[[key]] %in% base[[lv]][[key]][excluded()[[lv]]]
+    for (s in grep("^pti_score", names(m$pti_data), value = TRUE)) m$pti_data[[s]][out] <- NaN
+    m
+  }))
   plotted <- pkg$mod_plot_pti2_srv(NULL, shp_dta = shp, map_dta = scores, wt_dta = wt, active_tab = active_tab,
                                    target_tabs = "PTI", metadata_path = NULL, shapes_path = shapes_path)
 
@@ -180,13 +219,24 @@ pti_page <- function(id, base, excluded, active_tab, shapes_path) moduleServer(i
     saved(NULL)
   }, priority = -10)
 
+  # Weights need not add up to 1: show each domain's share of the total as the user edits them
+  insertUI("#step_5_downalod_upload2", "afterEnd", immediate = TRUE,
+           ui = div(id = "wt_share", title = "Each domain's weights, without the sign, as a share of all weights. Only relative size matters: multiplying every weight by the same number does not change the map.",
+                    textOutput(session$ns("wt_share"))))
+  output$wt_share <- renderText({
+    w <- edited()$curr_wt
+    s <- tapply(abs(w$weight), substr(ind$pillar_name[match(w$var_code, ind$var_code)], 1, 1), sum, na.rm = TRUE)
+    req(sum(s) > 0)
+    paste("Share of total weight:", paste0(names(s), " ", round(100 * s / sum(s)), "%", collapse = ", "))
+  })
+
   reactive({
     lv <- levels[[level_shown()]]
-    m <- Filter(function(m) m$admin_level == level_shown(), req(plotted()$pre_map_dta()))
-    shown <- vapply(m, function(m) sprintf("%s (%s)", m$pti_codes, m$admin_level), "") %in% unlist(input$leaf_id_groups)
-    grey  <- sum(is.na(m[[if (any(shown)) which(shown)[1] else 1]]$pti_dta$pti_score))
-    out   <- sum(excluded()[[lv]])
-    sprintf("Grey: %d protected, %d no data", out, grey - out)
+    m  <- Filter(function(m) m$admin_level == level_shown(), req(plotted()$pre_map_dta()))
+    on <- vapply(m, function(m) sprintf("%s (%s)", m$pti_codes, m$admin_level), "") %in% unlist(input$leaf_id_groups)
+    s  <- m[[if (any(on)) which(on)[1] else 1]]$pti_dta$pti_score
+    sprintf("%d of %s %s protected, %d with no data", sum(is.nan(s)), format(nrow(base[[lv]]), big.mark = ","),
+            level_word[[lv]], sum(is.na(s) & !is.nan(s)))
   })
 })
 
@@ -213,7 +263,7 @@ server <- function(input, output, session) {
   output$weights_plot <- renderPlot({
     ggplot(weights_long, aes(scheme, indicator, fill = ifelse(weight == 0, NA, weight))) +
       geom_tile(colour = "white", linewidth = 0.8) +
-      geom_text(aes(label = ifelse(weight == 0, "", sprintf("%+d", weight))), size = 4) +
+      geom_text(aes(label = sprintf("%+d  (%.0f%%)", weight, 100 * abs(weight) / sum(abs(weight)))), size = 4) +
       scale_fill_gradient2(low = "#c0392b", mid = "#f7f7f7", high = "#1a9850", midpoint = 0,
                            na.value = "#fbfbfb", guide = "none") +
       scale_x_discrete(position = "top", labels = function(x) gsub(" ", "\n", sub(" ", "\n", x, fixed = TRUE))) +

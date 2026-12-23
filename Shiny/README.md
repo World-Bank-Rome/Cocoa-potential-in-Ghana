@@ -72,5 +72,6 @@ the left of the top bar in file-name order, so name them `1_worldbank.png`, `2_i
 ## Known limits
 
 - No PDF indicator atlas (needs pandoc, not installed).
-- Places with a missing value for a weighted indicator get no score (grey).
+- Places with a missing value for a weighted indicator get no score and show in grey ("No data"), as in devPTIpack.
+- Places excluded as protected show as green stripes on the PTI map. In the code they carry the score `NaN`, while missing data carry `NA`.
 - The package's notice about the country level having no data is hidden on purpose (in `app.css`).
