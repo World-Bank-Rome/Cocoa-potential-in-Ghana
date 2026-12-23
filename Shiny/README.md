@@ -6,7 +6,7 @@ The dashboard reuses the World Bank `devPTIpack` modules (priority index, compar
 data explorer) inside its own page. That page adds:
 
 - two ready-made schemes in the PTI comparison tab (`ready_made` in `app.R`), with the two maps moving together;
-- a domain radar chart (A to D) when you click any region, district or grid cell;
+- a domain radar chart (A to D) and a small locator map when you click a place in the two PTI tabs;
 - a layer-opacity slider;
 - an About & methods tab, with the preset weights and the literature behind them;
 - a Download tab with the full-resolution grid;
@@ -19,7 +19,7 @@ data explorer) inside its own page. That page adds:
 | `indicators.csv` | The 47 indicators in domains A-D: name, domain, unit, aggregation, colour direction, default weight (`ws1`), note and source. Edit this to add, drop or rename indicators. |
 | `prep_data.R` | Builds `app-data/` and `www/downloads/` from `Temp/assembled_dataset_grid.dta`, the grid, the OCHA boundaries and the TOPSIS scores. Validates with devPTIpack. |
 | `app.R` | The dashboard. |
-| `about.md` | Text of the About & methods tab. The weights chart is inserted at the `WEIGHTS_CHART` marker. |
+| `about.md` | Text of the About & methods tab. A locator map and the weights chart are inserted at the `PLACE_MAP` and `WEIGHTS_CHART` markers. |
 | `www/app.css`, `www/app.js` | Phone and tablet layout, opacity slider, map-click bridge. |
 | `www/logos/` | Logos for the top bar (empty for now; see below). |
 | `deploy.R` | Records package versions (`renv.lock`) and publishes to shinyapps.io (account `eman1991`). |

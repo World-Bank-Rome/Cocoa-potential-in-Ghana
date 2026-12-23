@@ -14,20 +14,21 @@ $(document).on('shiny:inputchanged', function (e) {
   }
 });
 
-// Show the opacity control and click hint only on map tabs; fade the hint after a while.
+// Show the opacity control on map tabs and the click hint on the PTI tabs; fade the hint after a while.
 function toggleMapControls(tab) {
   var pti = ['PTI', 'PTI comparison'].indexOf(tab) >= 0, onMap = pti || tab === 'Data explorer';
   $('#opacity-ctrl').toggle(onMap);
   $('#pa-ctrl').toggle(pti);
   $('#pa_note').toggle(tab === 'PTI');
-  $('#click-hint').toggle(onMap && !window._hintDone);
+  $('#click-hint').toggle(pti && !window._hintDone);      // the profile opens in the PTI tabs only
+  if (pti && !window._hintTimer)
+    window._hintTimer = setTimeout(function () { window._hintDone = true; $('#click-hint').css('opacity', 0); }, 12000);
 }
 $(document).on('shown.bs.tab', 'a[data-toggle="tab"]', function (e) {
   toggleMapControls($(e.target).attr('data-value'));
 });
 $(document).on('shiny:connected', function () {
   toggleMapControls('Data explorer');
-  setTimeout(function () { window._hintDone = true; $('#click-hint').css('opacity', 0); }, 12000);
 });
 
 // Satellite basemap: a "Satellite" button on every map toggles Esri World Imagery under the colour layer.

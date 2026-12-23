@@ -65,6 +65,16 @@ local({
       m
     }))
   }, ns = "devPTIpack")
+
+  # Hover labels name the place only; add its region (and district for grid cells)
+  reshape <- ns$preplot_reshape_wghtd_dta
+  assignInNamespace("preplot_reshape_wghtd_dta", function(x) lapply(reshape(x), function(m) {
+    d <- m$pti_dta
+    where <- if ("admin3Pcod" %in% names(d)) paste0(place_name("admin2", d$admin2Pcod), ", ", place_name("admin1", d$admin1Pcod), " Region")
+             else if ("admin2Pcod" %in% names(d)) paste(place_name("admin1", d$admin1Pcod), "Region")
+    if (length(where)) m$pti_dta$pti_label <- stringr::str_replace(d$pti_label, "</strong>", paste0("</strong>, ", where))
+    m
+  }), ns = "devPTIpack")
 })
 
 app_name <- "Ghana Cocoa Potential"
@@ -79,17 +89,39 @@ levels   <- c(Region = "admin1_Region", District = "admin2_District", Grid = "ad
 ready_made <- list(
   "Production focus" = c(gaez_si_1140 = 1, gaez_si_4170 = 1, soil_ph = 1, drought_freq_pct = -1, cocoa_ha = 1, pa_share_pct = -1),
   "Processing focus" = with(ind[ind$ws1 != 0 & !startsWith(ind$pillar_name, "A"), ], setNames(ws1, var_code)))
+place_name <- function(adm, code) {
+  s <- shp_dta[[grep(adm, names(shp_dta))]]
+  s[[paste0(adm, "Name")]][match(code, s[[paste0(adm, "Pcod")]])]
+}
+# Small map showing where a place is in Ghana, for readers who do not know the districts
+place_map <- function(place, label = NULL) {      # with a label, the regions are named too
+  reg <- shp_dta$admin1_Region
+  at  <- function(x) as.data.frame(suppressWarnings(st_coordinates(st_point_on_surface(st_geometry(x)))))
+  towns <- data.frame(X = c(-0.19, -1.62, -0.84), Y = c(5.56, 6.69, 9.40), name = c("Accra", "Kumasi", "Tamale"))
+  ggplot() +
+    geom_sf(data = reg, fill = "#f3f3f3", colour = "#a8a8a8", linewidth = 0.3) +
+    geom_sf(data = place, fill = "#d7191c", colour = "#d7191c") +
+    geom_point(data = at(place), aes(X, Y), shape = 1, size = 7, stroke = 1, colour = "#d7191c") +
+    geom_point(data = towns, aes(X, Y), size = 1.6) +
+    geom_text(data = towns, aes(X, Y, label = name), size = 3.4, fontface = "bold", vjust = 1.7) +
+    (if (length(label)) list(
+      geom_text(data = transform(at(reg), Y = Y + 0.18 * (reg$admin1Name == "Ashanti"), name = reg$admin1Name),
+                aes(X, Y, label = name), size = 3.1, colour = "#666666"),
+      geom_text(data = at(place), aes(X, Y), label = label, size = 4, fontface = "bold", colour = "#d7191c", hjust = -0.25))) +
+    coord_sf(clip = "off") + theme_void()
+}
 level_word <- c(admin1_Region = "regions", admin2_District = "districts", admin3_Grid = "grid cells")
 
 # Logos: every image in www/logos is shown in the top bar (none for now).
 logos <- list.files("www/logos", pattern = "\\.(png|svg|jpe?g)$", ignore.case = TRUE)
 brand <- div(class = "app-brand",
              lapply(logos, function(f) tags$img(src = file.path("logos", f), alt = "", class = "app-logo")),
-             span(app_name))
+             span(app_name),
+             span(class = "app-tag", title = "The weights are not agreed and the maps are not recommendations. See About & methods.", "Exploratory"))
 
-# ---- About & methods: markdown text with the preset-weights chart inserted --------------
+# ---- About & methods: markdown text with a locator map and the weights chart inserted ---
 about_parts <- strsplit(paste(readLines("about.md", encoding = "UTF-8"), collapse = "\n"),
-                        "<!-- WEIGHTS_CHART -->", fixed = TRUE)[[1]]
+                        "<!-- (PLACE_MAP|WEIGHTS_CHART) -->")[[1]]
 
 weights_long <- local({
   w <- ind[!as.logical(ind$exclude_pti) & ind$ws1 != 0, ]
@@ -129,13 +161,13 @@ ui <- navbarPage(
         tags$input(id = "layer-opacity", type = "range", min = 10, max = 100, value = 85, step = 5,
                    `aria-label` = "Colour layer opacity, percent"),
         span(id = "layer-opacity-val", "85%"),
-        span(id = "pa-ctrl", title = "Places whose protected-area share reaches the threshold are not ranked and show as green stripes",
+        span(id = "pa-ctrl", title = "Places at or above this protected share are not ranked and show as green stripes",
              tags$input(id = "pa_excl", type = "checkbox", checked = NA),
              tags$label(`for` = "pa_excl", "Exclude protected areas from"),
              tags$input(id = "pa_thr", type = "number", value = 90, min = 5, max = 100, step = 5,
                         `aria-label` = "Protected-area share threshold, percent"),
              span("% of area"), textOutput("pa_note", inline = TRUE))),
-    div(id = "click-hint", "Tip: click a place on the map to see its profile across the four domains.")
+    div(id = "click-hint", "Tip: click a place to see its profile and where it is in Ghana.")
   ),
   tabPanel("Data explorer", mod_dta_explorer2_ui("explorer_page", multi_choice = FALSE,
                                                  map_dwnld_options = c("data", "shapes"),
@@ -150,20 +182,23 @@ ui <- navbarPage(
   tabPanel("Download",
            div(class = "doc-page",
                h2("Download the data"),
-               p("Files are refreshed each time the dashboard data are rebuilt. Values are those used in the dashboard; see About & methods for definitions and caveats."),
+               p("These are the values used in the dashboard. Definitions and limitations are in About & methods."),
                tags$table(class = "table dl-table",
                           tags$thead(tags$tr(tags$th("File"), tags$th("Contents"), tags$th("Size"))),
                           tags$tbody(lapply(seq_len(nrow(downloads)), function(i) tags$tr(
                             tags$td(tags$a(href = file.path("downloads", downloads$file[i]), download = NA,
                                            downloads$file[i])),
                             tags$td(downloads$what[i]), tags$td(downloads$size[i]))))),
-               p("The priority scores for a scheme you build can be downloaded from the PTI tab (links above the indicator list)."))),
+               p("Scores for your own scheme can be downloaded from the PTI tab, with the links above the indicator list."))),
   tabPanel("About & methods",
            div(class = "doc-page",
                HTML(markdown(about_parts[1])),
+               plotOutput("example_map", height = "500px"),
+               p(class = "fig-note", "Techiman Municipal (in red), the regions of Ghana and three large cities. Boundaries: OCHA, 2021."),
+               HTML(markdown(about_parts[2])),
                plotOutput("weights_plot", height = "480px"),
-               p(class = "fig-note", "Weights in the default scheme, with the share of the total weight in brackets. Green raises priority, red lowers it. Indicators with zero weight are not shown but can be added in the PTI tab."),
-               HTML(markdown(about_parts[2]))))
+               p(class = "fig-note", "Default weights, with the share of the total in brackets. Green raises priority and red lowers it. Other indicators can be added in the PTI tab."),
+               HTML(markdown(about_parts[3]))))
 )
 
 # ---- PTI page ---------------------------------------------------------------------------------
@@ -238,8 +273,9 @@ pti_page <- function(id, base, excluded, active_tab, shapes_path) moduleServer(i
 
   # Weights need not add up to 1: show each domain's share of the total as the user edits them
   insertUI("#step_5_downalod_upload2", "afterEnd", immediate = TRUE,
-           ui = div(id = "wt_share", title = "Each domain's weights, without the sign, as a share of all weights. Only relative size matters: multiplying every weight by the same number does not change the map.",
-                    textOutput(session$ns("wt_share"))))
+           ui = div(id = "wt_share", title = "Weights of each domain, without the sign, as a share of all weights. Only relative size matters: multiplying every weight by the same number does not change the map.",
+                    textOutput(session$ns("wt_share")),
+                    div("For exploration: the weights are not agreed and the classes are not recommendations.")))
   output$wt_share <- renderText({
     w <- edited()$curr_wt
     s <- tapply(abs(w$weight), substr(ind$pillar_name[match(w$var_code, ind$var_code)], 1, 1), sum, na.rm = TRUE)
@@ -308,9 +344,13 @@ server <- function(input, output, session) {
       theme(panel.grid = element_blank(), axis.text.x = element_text(face = "bold"))
   }, res = 96)
 
-  # Map click -> domain profile. Shapes have no layer id, so the clicked level is read from
+  output$example_map <- renderPlot(
+    place_map(shp_dta$admin2_District[shp_dta$admin2_District$admin2Name == "Techiman Municipal", ], "Techiman"), res = 96)
+
+  # Map click -> domain profile, in the two PTI tabs only. Shapes have no layer id, so the clicked level is read from
   # the layer group name, e.g. "Value-addition hubs (District)", and the place from the point.
   observeEvent(input$poly_click, {
+    req(startsWith(input$tabpan, "PTI"))
     cl <- input$poly_click
     hit <- regmatches(cl$group, regexpr("\\((Region|District|Grid)\\)\\s*$", cl$group))
     try_levels <- if (length(hit)) levels[[gsub("[() ]", "", hit)]] else rev(unname(levels))
@@ -326,15 +366,14 @@ server <- function(input, output, session) {
     if (!nrow(row)) return()
     where <- row$name
     if (lv != "admin1_Region") {
-      reg <- shp_dta$admin1_Region$admin1Name[shp_dta$admin1_Region$admin1Pcod == shp_dta[[lv]]$admin1Pcod[idx[1]]]
-      dis <- if (lv == "admin3_Grid")
-        shp_dta$admin2_District$admin2Name[shp_dta$admin2_District$admin2Pcod == shp_dta[[lv]]$admin2Pcod[idx[1]]]
+      reg <- place_name("admin1", shp_dta[[lv]]$admin1Pcod[idx[1]])
+      dis <- if (lv == "admin3_Grid") place_name("admin2", shp_dta[[lv]]$admin2Pcod[idx[1]])
       where <- paste(c(if (lv == "admin3_Grid") sprintf("Grid cell at %.2f N, %.2f E", cl$lat, cl$lng) else row$name,
                        dis, paste(reg, "Region")), collapse = ", ")
     }
     doms <- sort(setdiff(names(row), c("pcode", "name")))
     scores <- unlist(row[doms])
-    short <- c(A = "A. Production and climate", B = "B. Labour", C = "C. Value chain", D = "D. Safeguards")
+    short <- c(A = "A. Production and climate", B = "B. Labour", C = "C. Value chain", D = "D. Environmental<br>safeguards")
     labs <- unname(short[substr(doms, 1, 1)])
     output$radar <- renderPlotly({
       th <- c(labs, labs[1])
@@ -353,11 +392,12 @@ server <- function(input, output, session) {
                margin = list(l = 10, r = 10, t = 30, b = 30)) |>
         config(displayModeBar = FALSE, responsive = TRUE)
     })
+    output$place <- renderPlot(place_map(shp_dta[[lv]][idx[1], ]), res = 96)
     showModal(modalDialog(
-      title = where, easyClose = TRUE, footer = modalButton("Close"), size = "m",
-      plotlyOutput("radar", height = "380px"),
+      title = where, easyClose = TRUE, footer = modalButton("Close"), size = "l",
+      fluidRow(column(8, plotlyOutput("radar", height = "380px")), column(4, plotOutput("place", height = "360px"))),
       p(class = "fig-note", sprintf(
-        "Score for each domain: average percentile rank of its indicators among all %s (0 to 100). 50 is the median place; higher is more favourable (ranks are flipped where high values are bad, such as drought or distance to market). The profile describes the place and does not depend on your weights. Missing domains have no data here.",
+        "Each score is the average percentile rank of the indicators in that domain among all %s, from 0 to 100. The median place scores 50 and higher is more favourable: ranks are flipped for indicators such as drought, where a high value is bad. The profile does not depend on the weights. A domain with no data is left blank.",
         level_word[[lv]]))
     ))
   })

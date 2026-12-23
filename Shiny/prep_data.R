@@ -116,7 +116,7 @@ cells <- tibble(
   # G. economic activity
   ntl = raw$ntl_mean_2024, builtup_share_pct = raw$ghsl_bheight_pos_percent_2018,
   bheight_m = raw$ghsl_bheight_mean_pos_m_2018,
-  # H. safeguards
+  # D. environmental safeguards
   pa_share_pct = raw$pa_percent
 ) |> mutate(across(everything(), ~ ifelse(is.finite(.x), .x, NA)))
 

@@ -1,6 +1,7 @@
 /* ---- Top bar ---- */
 .app-brand { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
 .app-logo  { height: 34px; width: auto; }
+.app-tag   { font-size: 11px; font-weight: 600; padding: 1px 7px; border: 1px solid currentColor; border-radius: 9px; opacity: 0.75; cursor: help; }
 .navbar { margin-bottom: 0; }
 
 /* ---- Colour layer opacity: polygons sit in the "polygons" map pane ---- */
