@@ -23,9 +23,9 @@ root <- ".."
 dir.create("app-data", showWarnings = FALSE)
 utm <- 32630  # UTM zone 30N, metres
 
-# Grid shown in the app: 1 = original 0.05 degree cells (about 5.5 km, 7,850 units,
-# too heavy for the browser with several schemes); 2 = 0.1 degree blocks (about 11 km).
-CELLS_PER_SIDE <- 2
+# Grid shown in the app: 1 = the 0.05 degree cells (about 5.5 km, 7,850 units), the unit of analysis.
+# 2 would merge them into 0.1 degree blocks; only useful if the map ever gets too slow.
+CELLS_PER_SIDE <- 1
 
 ind <- read.csv("indicators.csv", stringsAsFactors = FALSE)
 stopifnot(!anyDuplicated(ind$var_code), all(ind$agg %in% c("mean", "sum", "wmean")),
@@ -170,10 +170,8 @@ stopifnot(max(abs(tot - tot[["pieces"]])) < 1)
 message(sprintf("Cocoa area inside Ghana: %.0f ha at region, district and cell-overlap level", tot[["region"]]))
 
 # ---- 4b. Grid shown in the app ---------------------------------------------------
-# The app draws every grid unit once per weighting scheme. At full resolution
-# (7,850 cells) three schemes freeze the browser, so cells are merged into blocks of
-# CELLS_PER_SIDE x CELLS_PER_SIDE for display. District and region values above
-# always come from the original 0.05 degree cells.
+# With CELLS_PER_SIDE = 1 each block is one 0.05 degree cell. District and region values
+# above always come from the original cells.
 centre <- st_coordinates(st_centroid(st_geometry(st_transform(grid, 4326))))
 size   <- 0.05 * CELLS_PER_SIDE
 grid$block <- paste(floor(centre[, 1] / size), floor(centre[, 2] / size))

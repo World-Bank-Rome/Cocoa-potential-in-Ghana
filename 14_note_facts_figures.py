@@ -15,6 +15,7 @@ from pathlib import Path
 
 import matplotlib
 matplotlib.use("Agg")
+import matplotlib.patheffects as pe
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -173,6 +174,16 @@ def outline(ax, polys, lw=0.4, color="#4d4d4d"):
             ax.plot(r[:, 0], r[:, 1], color=color, lw=lw)
 
 
+def scale_north(ax, x=0.2, y=4.8, km=100, north=(1.05, 10.5), size=0.5):
+    """Scale bar of `km` at latitude y, and a north arrow; the defaults fall outside Ghana's borders."""
+    halo = [pe.withStroke(linewidth=2.5, foreground="white")]
+    w = km / (111.32 * np.cos(np.radians(y)))
+    ax.plot([x, x + w], [y, y], color="#111111", lw=1.6, solid_capstyle="butt", path_effects=halo, zorder=9)
+    ax.text(x + w / 2, y + 0.24 * size, f"{km} km", ha="center", va="bottom", fontsize=6.5, path_effects=halo, zorder=9)
+    ax.annotate("N", xy=(north[0], north[1] + size), xytext=north, ha="center", va="top", fontsize=7.5,
+                fontweight="bold", arrowprops=dict(arrowstyle="-|>", color="#111111", lw=1), path_effects=halo, zorder=9)
+
+
 def panel(ax, d, col, title, cmap, label, norm=None, vmin=None, vmax=None, regions=None, mask=None):
     a, ext = raster(d.assign(_v=d[col].where(mask) if mask is not None else d[col]), "_v")
     ax.set_facecolor("white")
@@ -183,6 +194,7 @@ def panel(ax, d, col, title, cmap, label, norm=None, vmin=None, vmax=None, regio
                    vmax=None if norm else vmax, interpolation="nearest")
     if regions:
         outline(ax, regions)
+    scale_north(ax)
     ax.set_title(title, fontsize=8.5, loc="left", fontweight="bold")
     ax.set_xticks([]), ax.set_yticks([])
     for s in ax.spines.values():
@@ -194,7 +206,7 @@ def panel(ax, d, col, title, cmap, label, norm=None, vmin=None, vmax=None, regio
 
 
 def grid4(d, regions, specs, path):
-    fig, axes = plt.subplots(1, 4, figsize=(10, 4.1))
+    fig, axes = plt.subplots(1, len(specs), figsize=(2.7 * len(specs), 4.1))
     for ax, s in zip(axes, specs):
         panel(ax, d, regions=regions, **s)
     fig.tight_layout(w_pad=0.6)
@@ -222,6 +234,10 @@ def figures(d, regions, districts):
     outline(a2, districts, lw=0.9, color="#f39c12")
     outline(a2, regions, lw=1.8, color="#1f1f1f")
     a2.set_xlim(box[0], box[1]), a2.set_ylim(box[2], box[3])
+    scale_north(a1)
+    a2.add_patch(plt.Rectangle((-1.54, 6.42), 0.22, 0.07, color="white", zorder=8))  # the zoom has no empty corner
+    a2.add_patch(plt.Rectangle((-1.39, 7.02), 0.06, 0.14, color="white", zorder=8))
+    scale_north(a2, x=-1.52, y=6.44, km=20, north=(-1.36, 7.06), size=0.08)
     a2.set_title("(b) Zoom: 0.05 degree cells, district (orange) and region (black) lines",
                  fontsize=8.5, loc="left", fontweight="bold")
     cb = plt.colorbar(im, ax=a2, orientation="horizontal", fraction=0.045, pad=0.03, aspect=35)

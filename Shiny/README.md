@@ -19,7 +19,7 @@ data explorer) inside its own page. That page adds:
 | `indicators.csv` | The 47 indicators in domains A-D: name, domain, unit, aggregation, colour direction, default weight (`ws1`), note and source. Edit this to add, drop or rename indicators. |
 | `prep_data.R` | Builds `app-data/` and `www/downloads/` from `Temp/assembled_dataset_grid.dta`, the grid, the OCHA boundaries and the TOPSIS scores. Validates with devPTIpack. |
 | `app.R` | The dashboard. |
-| `about.md` | Text of the About & methods tab. A locator map and the weights chart are inserted at the `PLACE_MAP` and `WEIGHTS_CHART` markers. |
+| `about.md` | Text of the About & methods tab. The weights chart is inserted at the `WEIGHTS_CHART` marker. |
 | `www/app.css`, `www/app.js` | Phone and tablet layout, opacity slider, map-click bridge. |
 | `www/logos/` | Logos for the top bar (empty for now; see below). |
 | `deploy.R` | Records package versions (`renv.lock`) and publishes to shinyapps.io (account `eman1991`). |
@@ -61,12 +61,14 @@ the left of the top bar in file-name order, so name them `1_worldbank.png`, `2_i
   - sums for counts;
   - weighted means where a rate needs them (yield by harvested area, population shares by population).
 - **Map levels.** Regions (admin 1) and districts (admin 2) come from OCHA COD 2021, which has no lower level for Ghana, so the grid serves as level 3.
-- **Map cells.** The map shows cells merged 2 x 2 into 0.1 degree cells (about 11 km, 1,991 units) because the full 7,850 froze the browser. The Download tab offers the full-resolution grid. To try full resolution on the map, set `CELLS_PER_SIDE <- 1` in `prep_data.R`.
+- **Map cells.** The map and the index use the 7,850 cells of the 0.05 degree grid whose centre lies in Ghana. The download file has all 8,070 cells; the border cells centred abroad have no region or district.
 - **Radar scores.** Each domain's score is the average percentile rank (0 to 100) of its indicators among places at the same level. Ranks are flipped where high values are bad (`revert = TRUE` in `indicators.csv`).
 
 ## PTI calculation
 
-`app.R` replaces two devPTIpack functions so that indicators are standardized before they are weighted (Finn and Masaki 2020). devPTIpack 0.0.0.9981 does it the other way round, which cancels the size of the weights. The same block keeps the 20 small urban districts that hold no display block, which the package would otherwise leave without a score. Remove the block at the top of `app.R` once the package is fixed.
+`app.R` replaces two devPTIpack functions so that indicators are standardized before they are weighted (Finn and Masaki 2020). devPTIpack 0.0.0.9981 does it the other way round, which cancels the size of the weights. The same block keeps the small urban districts that hold no cell centre, which the package would otherwise leave without a score. Remove that part of the block at the top of `app.R` once the package is fixed.
+
+The same block also makes the 7,850 cells fast enough for the browser: cell outlines are encoded once at start-up, the data explorer prepares its 47 maps once for all visitors, and hidden layers are not drawn. It also fixes the order of two observers in the map module, which could stop a map from redrawing.
 
 `pti_page()` in `app.R` replaces `mod_ptipage_newsrv`. In the package, a preset scheme in the workbook (`weights_table`) hides every scheme the user saves, so the map never changes. `pti_page()` calls the same modules but takes the preset out first, loads it into the weights table, and applies the protected-area rule after that table, which would otherwise reset to 0. The lowest threshold is 5 percent, because below that every region is excluded.
 

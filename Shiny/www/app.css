@@ -1,7 +1,6 @@
 /* ---- Top bar ---- */
 .app-brand { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
 .app-logo  { height: 34px; width: auto; }
-.app-tag   { font-size: 11px; font-weight: 600; padding: 1px 7px; border: 1px solid currentColor; border-radius: 9px; opacity: 0.75; cursor: help; }
 .navbar { margin-bottom: 0; }
 
 /* ---- Colour layer opacity: polygons sit in the "polygons" map pane ---- */
@@ -64,6 +63,7 @@
 #pa_note { color: #555; padding-left: 8px; }
 #pa-ctrl input[type=number] { width: 52px; padding: 1px 3px; }
 .sat-toggle a { width: auto !important; padding: 0 8px; font-size: 12px; font-weight: 600; }
+.north-arrow { background: rgba(255,255,255,0.85); border-radius: 4px; padding: 2px 6px 3px; line-height: 0; }
 .sat-toggle a.on { background: #1f5c99; color: #fff; }
 @media (max-width: 767px) { #pa-ctrl label { display: none; } }
 #wt_share { font-size: 12px; color: #333; text-align: right; }

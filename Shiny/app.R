@@ -35,7 +35,7 @@ local({
   assignInNamespace("get_weighted_data", weight_scores, ns = "devPTIpack")
   assignInNamespace("get_scores_data", identity, ns = "devPTIpack")
 
-  # The package also drops districts that hold no grid block (20 small urban ones, such as
+  # The package also drops districts that hold no cell centre (small urban ones, such as
   # Kumasi and Tema), because its table of parent codes keeps complete rows only. Keep them all.
   assignInNamespace("get_mt", function(country_shapes) {
     codes <- lapply(country_shapes, function(s) dplyr::select(sf::st_drop_geometry(s), dplyr::matches("admin\\dPcod")))
@@ -72,9 +72,80 @@ local({
     d <- m$pti_dta
     where <- if ("admin3Pcod" %in% names(d)) paste0(place_name("admin2", d$admin2Pcod), ", ", place_name("admin1", d$admin1Pcod), " Region")
              else if ("admin2Pcod" %in% names(d)) paste(place_name("admin1", d$admin1Pcod), "Region")
-    if (length(where)) m$pti_dta$pti_label <- stringr::str_replace(d$pti_label, "</strong>", paste0("</strong>, ", where))
+    if (length(where)) {
+      end <- regexpr("</strong>", d$pti_label, fixed = TRUE) + 8     # end of the name; a vectorized str_replace takes 40 s here
+      m$pti_dta$pti_label <- paste0(substr(d$pti_label, 1, end), ", ", where, substring(d$pti_label, end + 1))
+    }
     m
   }), ns = "devPTIpack")
+
+  # The data explorer prepares all indicators at once and gives every visitor the same result. Do it for the
+  # first visitor only and share it: later visitors wait less and the server keeps one copy in memory.
+  # The package builds one indicator; the others are copies of it with their own values and labels.
+  shared  <- NULL
+  explore <- ns$reshaped_explorer_dta; place <- ns$structure_pti_data; flatten <- ns$preplot_reshape_wghtd_dta
+  assignInNamespace("reshaped_explorer_dta", function(long_dta, ind_list) {
+    if (is.null(shared)) {
+      one <- flatten(place(explore(lapply(long_dta, function(d) d[d$var_code == ind_list$var_code[1], ]), ind_list), shp_dta))
+      shared <<- do.call(c, lapply(unname(one), function(m) {
+        adm  <- names(m$admin_level)
+        long <- long_dta[[grep(adm, names(long_dta))]]
+        code <- paste0(adm, "Pcod")
+        name <- sub("<br/>.*", "", m$pti_dta$pti_label)
+        setNames(lapply(seq_len(nrow(ind_list)), function(k) {
+          v <- long[long$var_code == ind_list$var_code[k], ]
+          m$pti_dta$pti_score <- v$value[match(m$pti_dta[[code]], v[[code]])]
+          value <- ifelse(is.na(m$pti_dta$pti_score), "No data", round(m$pti_dta$pti_score, 6))
+          m$pti_dta$pti_label <- paste0(name, "<br/>Variable: <strong>", ind_list$var_name[k], "</strong><br/>Value: <strong>", value, "</strong><br/>")
+          m$pti_codes <- setNames(ind_list$var_name[k], paste0("pti_ind_", k))
+          m
+        }), paste0(adm, ".pti_ind_", seq_len(nrow(ind_list))))
+      }))
+    }
+    structure(list(), class = "explorer_ready")
+  }, ns = "devPTIpack")
+  assignInNamespace("structure_pti_data", function(dta, shp_dta) if (inherits(dta, "explorer_ready")) dta else place(dta, shp_dta), ns = "devPTIpack")
+  assignInNamespace("preplot_reshape_wghtd_dta", function(x) if (inherits(x, "explorer_ready")) shared else flatten(x), ns = "devPTIpack")
+
+  # Same polygons as in the package, but the outlines come ready-made from `outlines` (below) instead of being
+  # rebuilt and re-encoded for every layer, which took about 4 s per layer on the 7,850 cells. Thin cell borders.
+  draw_polygons <- ns$plot_pti_polygons
+  assignInNamespace("plot_pti_polygons", function(leaf_map, poly_dta) {
+    if (!isTruthy(poly_dta)) return(leaf_map)
+    # Add the layers hidden and show the first; otherwise the browser draws every one of them in turn
+    groups <- unname(vapply(poly_dta, function(y) paste0(y$pti_codes, " (", y$admin_level, ")"), ""))
+    leaf_map <- leaflet::hideGroup(leaf_map, groups)
+    for (y in poly_dta) {
+      lv <- levels[unname(y$admin_level)]
+      code <- sub("_.*", "Pcod", lv)
+      if (is.na(lv) || !identical(as.character(y$pti_dta[[code]]), shp_dta[[lv]][[code]])) {
+        leaf_map <- draw_polygons(leaf_map, list(y))
+        next
+      }
+      cell <- lv == "admin3_Grid"
+      leaf_map <- leaflet::invokeMethod(
+        leaf_map, NULL, "addPolygons", outlines[[lv]], NULL, paste0(y$pti_codes, " (", y$admin_level, ")"),
+        c(leaflet::pathOptions(pane = "polygons"),
+          list(stroke = TRUE, color = "white", weight = if (cell) 0.3 else 1, opacity = 1, dashArray = if (!cell) "2", fill = TRUE,
+               fillColor = unname(y$leg$pal(y$pti_dta$pti_score)), fillOpacity = 1, smoothFactor = 1, noClip = FALSE)),
+        NULL, NULL, as.character(y$pti_dta$pti_label), NULL,
+        leaflet::highlightOptions(weight = 2, color = "#666", dashArray = "", bringToFront = TRUE))
+    }
+    leaflet::showGroup(leaf_map, groups[1])
+  }, ns = "devPTIpack")
+
+  # The map module has two observers on the same data: one works out what changed, the next draws it. Shiny runs
+  # them in the text order of their ids, so at 10,000 or 100,000 the second can come first and the map stops
+  # redrawing for that visitor. Give the first a higher priority.
+  leaf  <- ns$mod_plot_poly_leaf_server
+  steps <- body(leaf)[[c(2, 3, 3)]]
+  first <- which(vapply(as.list(steps), function(e) is.call(e) && identical(e[[1]], quote(observeEvent)), NA))[1]
+  body(leaf)[[c(2, 3, 3)]][[first]]$priority <- 10
+  assignInNamespace("mod_plot_poly_leaf_server", leaf, ns = "devPTIpack")
+
+  # Exported maps (png, pdf): add the scale bar and north arrow
+  make_map <- ns$make_ggmap
+  assignInNamespace("make_ggmap", function(...) make_map(...) + scale_north(), ns = "devPTIpack")
 })
 
 app_name <- "Ghana Cocoa Potential"
@@ -83,6 +154,8 @@ inp_dta  <- fct_template_reader("app-data/metadata.xlsx")
 profiles <- readRDS("app-data/profiles.rds")
 ind      <- read.csv("indicators.csv", stringsAsFactors = FALSE)
 levels   <- c(Region = "admin1_Region", District = "admin2_District", Grid = "admin3_Grid")
+# Outlines of every map level as JSON, made once (5 decimals = about 1 m)
+outlines <- lapply(shp_dta[levels], function(s) jsonlite::toJSON(leaflet::derivePolygons(s), dataframe = "columns", digits = 5))
 # Ready-made schemes for the PTI comparison tab. Production uses suitability now and in 2041-70, not the change
 # indicators of the default scheme: on their own, those favour the north, which has no suitability to lose.
 # Processing keeps the default weights of domains B, C and D.
@@ -93,22 +166,24 @@ place_name <- function(adm, code) {
   s <- shp_dta[[grep(adm, names(shp_dta))]]
   s[[paste0(adm, "Name")]][match(code, s[[paste0(adm, "Pcod")]])]
 }
+# Scale bar (100 km at 4.8 N) and north arrow for the static maps, in degrees; both sit outside Ghana
+scale_north <- function() list(
+  annotate("segment", x = 0.2, xend = 1.102, y = 4.8, yend = 4.8, linewidth = 1),
+  annotate("text", x = 0.65, y = 4.98, label = "100 km", size = 3),
+  annotate("segment", x = 1.05, xend = 1.05, y = 10.45, yend = 10.95, linewidth = 0.7,
+           arrow = grid::arrow(length = grid::unit(6, "pt"), type = "closed")),
+  annotate("text", x = 1.05, y = 11.1, label = "N", size = 3.6, fontface = "bold"))
 # Small map showing where a place is in Ghana, for readers who do not know the districts
-place_map <- function(place, label = NULL) {      # with a label, the regions are named too
-  reg <- shp_dta$admin1_Region
-  at  <- function(x) as.data.frame(suppressWarnings(st_coordinates(st_point_on_surface(st_geometry(x)))))
+place_map <- function(place) {
+  at <- as.data.frame(suppressWarnings(st_coordinates(st_point_on_surface(st_geometry(place)))))
   towns <- data.frame(X = c(-0.19, -1.62, -0.84), Y = c(5.56, 6.69, 9.40), name = c("Accra", "Kumasi", "Tamale"))
   ggplot() +
-    geom_sf(data = reg, fill = "#f3f3f3", colour = "#a8a8a8", linewidth = 0.3) +
+    geom_sf(data = shp_dta$admin1_Region, fill = "#f3f3f3", colour = "#a8a8a8", linewidth = 0.3) +
     geom_sf(data = place, fill = "#d7191c", colour = "#d7191c") +
-    geom_point(data = at(place), aes(X, Y), shape = 1, size = 7, stroke = 1, colour = "#d7191c") +
+    geom_point(data = at, aes(X, Y), shape = 1, size = 7, stroke = 1, colour = "#d7191c") +
     geom_point(data = towns, aes(X, Y), size = 1.6) +
     geom_text(data = towns, aes(X, Y, label = name), size = 3.4, fontface = "bold", vjust = 1.7) +
-    (if (length(label)) list(
-      geom_text(data = transform(at(reg), Y = Y + 0.18 * (reg$admin1Name == "Ashanti"), name = reg$admin1Name),
-                aes(X, Y, label = name), size = 3.1, colour = "#666666"),
-      geom_text(data = at(place), aes(X, Y), label = label, size = 4, fontface = "bold", colour = "#d7191c", hjust = -0.25))) +
-    coord_sf(clip = "off") + theme_void()
+    scale_north() + coord_sf(clip = "off") + theme_void()
 }
 level_word <- c(admin1_Region = "regions", admin2_District = "districts", admin3_Grid = "grid cells")
 
@@ -116,12 +191,11 @@ level_word <- c(admin1_Region = "regions", admin2_District = "districts", admin3
 logos <- list.files("www/logos", pattern = "\\.(png|svg|jpe?g)$", ignore.case = TRUE)
 brand <- div(class = "app-brand",
              lapply(logos, function(f) tags$img(src = file.path("logos", f), alt = "", class = "app-logo")),
-             span(app_name),
-             span(class = "app-tag", title = "The weights are not agreed and the maps are not recommendations. See About & methods.", "Exploratory"))
+             span(app_name))
 
-# ---- About & methods: markdown text with a locator map and the weights chart inserted ---
+# ---- About & methods: markdown text with the preset-weights chart inserted --------------
 about_parts <- strsplit(paste(readLines("about.md", encoding = "UTF-8"), collapse = "\n"),
-                        "<!-- (PLACE_MAP|WEIGHTS_CHART) -->")[[1]]
+                        "<!-- WEIGHTS_CHART -->", fixed = TRUE)[[1]]
 
 weights_long <- local({
   w <- ind[!as.logical(ind$exclude_pti) & ind$ws1 != 0, ]
@@ -139,7 +213,7 @@ downloads <- data.frame(
            "ghana_cocoa_regions_districts.xlsx", "indicator_dictionary.csv"),
   what = c(paste0("Grid dataset, one row per 0.05 degree cell (about 5.5 km): cell id, centre coordinates, region, district and all ", nrow(ind), " indicators."),
            "The same grid with cell polygons, for QGIS or ArcGIS (GeoPackage, WGS84).",
-           "Region, district and display-grid values, indicator metadata and the preset weights (the workbook the dashboard reads).",
+           "Region, district and grid values, indicator metadata and the preset weights (the workbook the dashboard reads).",
            "Indicator dictionary: name, domain, unit, note and source."))
 downloads$size <- sprintf("%.1f MB", file.size(file.path("www/downloads", downloads$file)) / 1e6)
 
@@ -193,12 +267,9 @@ ui <- navbarPage(
   tabPanel("About & methods",
            div(class = "doc-page",
                HTML(markdown(about_parts[1])),
-               plotOutput("example_map", height = "500px"),
-               p(class = "fig-note", "Techiman Municipal (in red), the regions of Ghana and three large cities. Boundaries: OCHA, 2021."),
-               HTML(markdown(about_parts[2])),
                plotOutput("weights_plot", height = "480px"),
                p(class = "fig-note", "Default weights, with the share of the total in brackets. Green raises priority and red lowers it. Other indicators can be added in the PTI tab."),
-               HTML(markdown(about_parts[3]))))
+               HTML(markdown(about_parts[2]))))
 )
 
 # ---- PTI page ---------------------------------------------------------------------------------
@@ -274,8 +345,7 @@ pti_page <- function(id, base, excluded, active_tab, shapes_path) moduleServer(i
   # Weights need not add up to 1: show each domain's share of the total as the user edits them
   insertUI("#step_5_downalod_upload2", "afterEnd", immediate = TRUE,
            ui = div(id = "wt_share", title = "Weights of each domain, without the sign, as a share of all weights. Only relative size matters: multiplying every weight by the same number does not change the map.",
-                    textOutput(session$ns("wt_share")),
-                    div("For exploration: the weights are not agreed and the classes are not recommendations.")))
+                    textOutput(session$ns("wt_share"))))
   output$wt_share <- renderText({
     w <- edited()$curr_wt
     s <- tapply(abs(w$weight), substr(ind$pillar_name[match(w$var_code, ind$var_code)], 1, 1), sum, na.rm = TRUE)
@@ -322,11 +392,6 @@ server <- function(input, output, session) {
     }, once = TRUE)
   }, c("first_leaf", "second_leaf"), names(ready_made))
 
-  # Start the data explorer on where cocoa grows today
-  observeEvent(input[["explorer_page-indicators"]],
-               shinyWidgets::updatePickerInput(session, "explorer_page-indicators", selected = "Cocoa share of land (2023)"),
-               once = TRUE)
-
   mod_dta_explorer2_server("explorer_page", shp_dta = reactive(shp_dta), input_dta = reactive(inp_dta),
                            active_tab = active_tab, target_tabs = "Data explorer",
                            mtdtpdf_path = NULL, shapes_path = shapes_path,
@@ -343,9 +408,6 @@ server <- function(input, output, session) {
       theme_minimal(base_size = 13) +
       theme(panel.grid = element_blank(), axis.text.x = element_text(face = "bold"))
   }, res = 96)
-
-  output$example_map <- renderPlot(
-    place_map(shp_dta$admin2_District[shp_dta$admin2_District$admin2Name == "Techiman Municipal", ], "Techiman"), res = 96)
 
   # Map click -> domain profile, in the two PTI tabs only. Shapes have no layer id, so the clicked level is read from
   # the layer group name, e.g. "Value-addition hubs (District)", and the place from the point.

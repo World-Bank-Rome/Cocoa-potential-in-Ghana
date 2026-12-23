@@ -14,6 +14,15 @@ $(document).on('shiny:inputchanged', function (e) {
   }
 });
 
+// Start the data explorer on where cocoa grows today. The package selects its first indicator;
+// swap it before it reaches the server, so that only one map is drawn.
+$(document).on('shiny:inputchanged', function (e) {
+  if (e.name !== 'explorer_page-indicators' || !e.value || window._explorerStarted) return;
+  window._explorerStarted = true;
+  e.preventDefault();
+  setTimeout(function () { $('#explorer_page-indicators').selectpicker('val', 'Cocoa share of land (2023)').trigger('change'); }, 0);
+});
+
 // Show the opacity control on map tabs and the click hint on the PTI tabs; fade the hint after a while.
 function toggleMapControls(tab) {
   var pti = ['PTI', 'PTI comparison'].indexOf(tab) >= 0, onMap = pti || tab === 'Data explorer';
@@ -51,6 +60,15 @@ function addSatToggle(map) {
   } });
   map._satCtl = new Ctl();
   map.addControl(map._satCtl);
+  // North arrow and scale bar, under the zoom and satellite buttons
+  var North = L.Control.extend({ options: { position: 'topleft' }, onAdd: function () {
+    var box = L.DomUtil.create('div', 'north-arrow');
+    box.title = 'North';
+    box.innerHTML = '<svg width="18" height="32" viewBox="0 0 18 32" role="img" aria-label="North"><path d="M9 1 L15 18 L9 14 L3 18 Z" fill="#222"/><text x="9" y="31" text-anchor="middle" font-size="12" font-weight="700" font-family="sans-serif" fill="#222">N</text></svg>';
+    return box;
+  } });
+  map.addControl(new North());
+  L.control.scale({ position: 'topleft', imperial: false, maxWidth: 110 }).addTo(map);
 }
 // ponytail: polls every 2 s for newly drawn maps; hook into htmlwidgets render if this ever costs anything
 var GHANA = [[4.7, -3.3], [11.2, 1.2]];
@@ -68,6 +86,7 @@ function tendMaps() {
     }
     if (m._loaded && !m._viewChecked) {
       m._viewChecked = true;
+      m.invalidateSize({ pan: false });
       if (!L.latLngBounds(GHANA).contains(m.getCenter())) m.fitBounds(GHANA);
     }
   });
@@ -78,7 +97,14 @@ function tendMaps() {
   syncCompare();
 }
 setInterval(tendMaps, 2000);
-$(document).on('shown.bs.tab', function () { setTimeout(tendMaps, 100); });
+// A map redrawn while its tab was hidden can come back off-centre: check the view each time a tab opens.
+$(document).on('shown.bs.tab', function () {
+  $('.leaflet.html-widget').each(function () {
+    var w = HTMLWidgets.find('#' + this.id), m = w && w.getMap && w.getMap();
+    if (m) m._viewChecked = false;
+  });
+  setTimeout(tendMaps, 100);
+});
 
 // PTI comparison: moving or zooming one map moves the other.
 function syncCompare() {
