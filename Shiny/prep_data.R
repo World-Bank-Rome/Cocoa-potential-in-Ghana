@@ -293,7 +293,7 @@ write.csv(st_drop_geometry(grid_out), "www/downloads/ghana_cocoa_grid_005deg.csv
 unlink("www/downloads/ghana_cocoa_grid_005deg.gpkg")
 st_write(grid_out, "www/downloads/ghana_cocoa_grid_005deg.gpkg", quiet = TRUE)
 write.csv(transmute(ind, variable = var_code, name = var_name, domain = pillar_name, unit = var_units,
-                    note = why, source), "www/downloads/indicator_dictionary.csv", row.names = FALSE)
+                    period, resolution, note = why, source, url), "www/downloads/indicator_dictionary.csv", row.names = FALSE)
 file.copy("app-data/metadata.xlsx", "www/downloads/ghana_cocoa_regions_districts.xlsx", overwrite = TRUE)
 
 message(sprintf("Done: %d regions, %d districts, %d cells, %d indicators.",

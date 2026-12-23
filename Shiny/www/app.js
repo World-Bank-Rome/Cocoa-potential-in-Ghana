@@ -23,13 +23,13 @@ $(document).on('shiny:inputchanged', function (e) {
   setTimeout(function () { $('#explorer_page-indicators').selectpicker('val', 'Cocoa share of land (2023)').trigger('change'); }, 0);
 });
 
-// Show the opacity control on map tabs and the click hint on the PTI tabs; fade the hint after a while.
+// Show the opacity control on map tabs and the click hint on the PTI tab; fade the hint after a while.
 function toggleMapControls(tab) {
-  var pti = ['PTI', 'PTI comparison'].indexOf(tab) >= 0, onMap = pti || tab === 'Data explorer';
+  var pti = tab === 'PTI', onMap = pti || tab === 'Data explorer';
   $('#opacity-ctrl').toggle(onMap);
   $('#pa-ctrl').toggle(pti);
-  $('#pa_note').toggle(tab === 'PTI');
-  $('#click-hint').toggle(pti && !window._hintDone);      // the profile opens in the PTI tabs only
+  $('#pa_note').toggle(pti);
+  $('#click-hint').toggle(pti && !window._hintDone);      // the profile opens in the PTI tab only
   if (pti && !window._hintTimer)
     window._hintTimer = setTimeout(function () { window._hintDone = true; $('#click-hint').css('opacity', 0); }, 12000);
 }
@@ -94,7 +94,6 @@ function tendMaps() {
   var dt = document.getElementById('pagepti-wghts_dt'), inst = window.HTMLWidgets && HTMLWidgets.find('#pagepti-wghts_dt');
   if (dt && dt.offsetWidth && inst && inst.data)
     HTMLWidgets.widgets.find(function (b) { return b.name === 'datatables'; }).resize(dt, dt.offsetWidth, dt.offsetHeight, inst);
-  syncCompare();
 }
 setInterval(tendMaps, 2000);
 // A map redrawn while its tab was hidden can come back off-centre: check the view each time a tab opens.
@@ -106,21 +105,9 @@ $(document).on('shown.bs.tab', function () {
   setTimeout(tendMaps, 100);
 });
 
-// PTI comparison: moving or zooming one map moves the other.
-function syncCompare() {
-  var maps = ['first', 'second'].map(function (s) {
-    var w = window.HTMLWidgets && HTMLWidgets.find('#pticompare-' + s + '_leaf-leaf_id');
-    return w && w.getMap && w.getMap();
-  });
-  if (!maps[0] || !maps[1] || maps[0]._synced) return;
-  maps[0]._synced = true;
-  var busy = false;
-  maps.forEach(function (m, i) {
-    m.on('moveend', function () {
-      if (busy) return;
-      busy = true;
-      maps[1 - i].setView(m.getCenter(), m.getZoom(), { animate: false });
-      busy = false;
-    });
-  });
-}
+// Data and sources: a click on an indicator opens its map in the data explorer.
+$(document).on('click', '.show-indicator', function (e) {
+  e.preventDefault();
+  $('#tabpan a[data-value="Data explorer"]').tab('show');
+  $('#explorer_page-indicators').selectpicker('val', this.textContent).trigger('change');
+});

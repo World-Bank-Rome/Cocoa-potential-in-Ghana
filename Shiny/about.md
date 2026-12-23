@@ -8,10 +8,10 @@ This dashboard maps where cocoa production potential, labour and value-chain con
 
 - **Data explorer.** Shows one indicator at a time by region, district or grid cell. It opens on the share of land under cocoa.
 - **PTI.** Shows the priority map for the default weights. To try other weights, edit the table and click the green button; the map changes once you save. Keep the name to overwrite the default scheme, or type a new one to add a second scheme. Reset PTI restores the default. The blue dot next to an indicator gives its unit and source.
-- **PTI comparison.** Shows two schemes side by side, and moving one map moves the other. *Production focus* gives a weight of 1 to cocoa suitability in 2011-2040 and in 2041-2070, topsoil pH and cocoa area, and -1 to drought frequency. *Processing focus* keeps the labour and value-chain weights of the default scheme. Both keep -1 on the protected-area share. Schemes saved in the PTI tab also appear in the layer list of each map.
+- **Data and sources.** Lists every indicator with its description, unit, period, resolution and a link to the source. Click an indicator to open its map in the Data explorer.
 - **Map levels.** The layer list at the bottom right switches between regions, districts and grid cells. Ghana's official boundaries (OCHA, 2021) stop at districts, so the grid is the third level.
-- **Finding a place.** Hold the pointer over the map to read the name of a place and its region. In the two PTI tabs, a click opens the profile of the place across the four domains, with a small map of where it is in Ghana.
-- **Protected areas.** In the two PTI tabs, places with at least 90 percent of their area under protection are left out of the index and shown with green stripes. Untick the box at the bottom of the map to include them, or change the threshold.
+- **Finding a place.** Hold the pointer over the map to read the name of a place and its region. In the PTI tab, a click opens the profile of the place across the four domains.
+- **Protected areas.** In the PTI tab, places with at least 90 percent of their area under protection are left out of the index and shown with green stripes. Untick the box at the bottom of the map to include them, or change the threshold.
 - **Background map.** The slider at the bottom makes the colours more or less transparent. The Satellite button switches to imagery from Esri.
 - **Download.** Has the grid data, the indicator dictionary and the region and district tables.
 
@@ -53,7 +53,7 @@ For each domain, the score is the average percentile rank (0 to 100) of its indi
 
 ### Sources
 
-**Data.** FAO GAEZ v4; Forest Data Partnership cocoa model 2025a; MapSPAM 2020 (IFPRI); iSDAsoil; Copernicus DEM; CHIRPS v3; NASA POWER; FAO ASIS; NASA NEX-GDDP-CMIP6; WorldPop; ILO gridded labour market data (Working Paper 165); OpenStreetMap; FAO Urban-Rural Catchment Areas; GridFinder; VIIRS night lights; GHSL; World Database on Protected Areas; OCHA administrative boundaries (2021).
+**Data.** The Data and sources tab lists each dataset with a link. Region and district boundaries come from [OCHA (2021)](https://data.humdata.org/dataset/cod-ab-gha).
 
 **References.**
 

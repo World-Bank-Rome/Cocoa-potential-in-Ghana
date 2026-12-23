@@ -2,11 +2,11 @@
 
 Live at https://eman1991.shinyapps.io/ghana-cocoa-potential/ (public; anyone with the link can open it).
 
-The dashboard reuses the World Bank `devPTIpack` modules (priority index, comparison,
-data explorer) inside its own page. That page adds:
+The dashboard reuses the World Bank `devPTIpack` modules (priority index and data
+explorer) inside its own page. That page adds:
 
-- two ready-made schemes in the PTI comparison tab (`ready_made` in `app.R`), with the two maps moving together;
-- a domain radar chart (A to D) and a small locator map when you click a place in the two PTI tabs;
+- a Data and sources tab: a searchable table of all indicators, built from `indicators.csv`, with links to the sources and to the maps;
+- a domain radar chart (A to D) when you click a place in the PTI tab;
 - a layer-opacity slider;
 - an About & methods tab, with the preset weights and the literature behind them;
 - a Download tab with the full-resolution grid;
@@ -16,7 +16,7 @@ data explorer) inside its own page. That page adds:
 
 | File | Purpose |
 |---|---|
-| `indicators.csv` | The 47 indicators in domains A-D: name, domain, unit, aggregation, colour direction, default weight (`ws1`), note and source. Edit this to add, drop or rename indicators. |
+| `indicators.csv` | The 47 indicators in domains A-D: name, domain, unit, aggregation, colour direction, default weight (`ws1`), note, source, period, original resolution and link. Edit this to add, drop or rename indicators. |
 | `prep_data.R` | Builds `app-data/` and `www/downloads/` from `Temp/assembled_dataset_grid.dta`, the grid, the OCHA boundaries and the TOPSIS scores. Validates with devPTIpack. |
 | `app.R` | The dashboard. |
 | `about.md` | Text of the About & methods tab. The weights chart is inserted at the `WEIGHTS_CHART` marker. |

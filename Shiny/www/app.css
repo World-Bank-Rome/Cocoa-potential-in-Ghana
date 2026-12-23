@@ -68,12 +68,9 @@
 @media (max-width: 767px) { #pa-ctrl label { display: none; } }
 #wt_share { font-size: 12px; color: #333; text-align: right; }
 /* Legend: green stripes for protected places (same as the map), and clear of the control bar */
-:is([id^="pagepti"], [id^="pticompare"]) .legend i[style*="#1b7837"] { background: repeating-linear-gradient(-45deg, #1b7837 0 2.4px, #e3f3e4 2.4px 5px) !important; }
-:is([id^="pagepti"], [id^="pticompare"]) .leaflet-bottom.leaflet-left { bottom: 52px; }
-/* PTI comparison: two half-width maps, so smaller boxes */
-.cmp-map { padding: 0 2px; }
-.cmp-map #nbins_panel { width: 150px !important; padding: 4px 8px !important; font-size: 11px; }
-.cmp-map #nbins_panel .control-label span ~ *, .cmp-map #nbins_panel .control-label i { display: none; }
-.cmp-map #nbins_panel input { height: 26px; padding: 2px 6px; }
-.cmp-map .leaflet-touch .leaflet-control-layers, .cmp-map .leaflet-control-layers { max-height: 130px !important; font-size: 11px; }
-.cmp-map .leaflet-bottom.leaflet-right { bottom: 48px; }
+[id^="pagepti"] .legend i[style*="#1b7837"] { background: repeating-linear-gradient(-45deg, #1b7837 0 2.4px, #e3f3e4 2.4px 5px) !important; }
+[id^="pagepti"] .leaflet-bottom.leaflet-left { bottom: 52px; }
+/* Data and sources: seven columns need more width than the text pages */
+.data-page { max-width: 1400px; font-size: 13.5px; line-height: 1.4; }
+.data-page table.dataTable td { vertical-align: top; }
+.data-page table.dataTable td:nth-child(2) { font-weight: 600; }

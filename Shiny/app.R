@@ -156,12 +156,6 @@ ind      <- read.csv("indicators.csv", stringsAsFactors = FALSE)
 levels   <- c(Region = "admin1_Region", District = "admin2_District", Grid = "admin3_Grid")
 # Outlines of every map level as JSON, made once (5 decimals = about 1 m)
 outlines <- lapply(shp_dta[levels], function(s) jsonlite::toJSON(leaflet::derivePolygons(s), dataframe = "columns", digits = 5))
-# Ready-made schemes for the PTI comparison tab. Production uses suitability now and in 2041-70, not the change
-# indicators of the default scheme: on their own, those favour the north, which has no suitability to lose.
-# Processing keeps the default weights of domains B, C and D.
-ready_made <- list(
-  "Production focus" = c(gaez_si_1140 = 1, gaez_si_4170 = 1, soil_ph = 1, drought_freq_pct = -1, cocoa_ha = 1, pa_share_pct = -1),
-  "Processing focus" = with(ind[ind$ws1 != 0 & !startsWith(ind$pillar_name, "A"), ], setNames(ws1, var_code)))
 place_name <- function(adm, code) {
   s <- shp_dta[[grep(adm, names(shp_dta))]]
   s[[paste0(adm, "Name")]][match(code, s[[paste0(adm, "Pcod")]])]
@@ -173,18 +167,6 @@ scale_north <- function() list(
   annotate("segment", x = 1.05, xend = 1.05, y = 10.45, yend = 10.95, linewidth = 0.7,
            arrow = grid::arrow(length = grid::unit(6, "pt"), type = "closed")),
   annotate("text", x = 1.05, y = 11.1, label = "N", size = 3.6, fontface = "bold"))
-# Small map showing where a place is in Ghana, for readers who do not know the districts
-place_map <- function(place) {
-  at <- as.data.frame(suppressWarnings(st_coordinates(st_point_on_surface(st_geometry(place)))))
-  towns <- data.frame(X = c(-0.19, -1.62, -0.84), Y = c(5.56, 6.69, 9.40), name = c("Accra", "Kumasi", "Tamale"))
-  ggplot() +
-    geom_sf(data = shp_dta$admin1_Region, fill = "#f3f3f3", colour = "#a8a8a8", linewidth = 0.3) +
-    geom_sf(data = place, fill = "#d7191c", colour = "#d7191c") +
-    geom_point(data = at, aes(X, Y), shape = 1, size = 7, stroke = 1, colour = "#d7191c") +
-    geom_point(data = towns, aes(X, Y), size = 1.6) +
-    geom_text(data = towns, aes(X, Y, label = name), size = 3.4, fontface = "bold", vjust = 1.7) +
-    scale_north() + coord_sf(clip = "off") + theme_void()
-}
 level_word <- c(admin1_Region = "regions", admin2_District = "districts", admin3_Grid = "grid cells")
 
 # Logos: every image in www/logos is shown in the top bar (none for now).
@@ -214,7 +196,7 @@ downloads <- data.frame(
   what = c(paste0("Grid dataset, one row per 0.05 degree cell (about 5.5 km): cell id, centre coordinates, region, district and all ", nrow(ind), " indicators."),
            "The same grid with cell polygons, for QGIS or ArcGIS (GeoPackage, WGS84).",
            "Region, district and grid values, indicator metadata and the preset weights (the workbook the dashboard reads).",
-           "Indicator dictionary: name, domain, unit, note and source."))
+           "Indicator dictionary: name, domain, unit, period, resolution, note, source and link."))
 downloads$size <- sprintf("%.1f MB", file.size(file.path("www/downloads", downloads$file)) / 1e6)
 
 # ---- Page ------------------------------------------------------------------------------------
@@ -229,7 +211,7 @@ ui <- navbarPage(
     HTML('<svg width="0" height="0" style="position:absolute" aria-hidden="true"><pattern id="pa-stripes" width="5" height="5"
       patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="#e3f3e4"/>
       <rect width="2.4" height="5" fill="#1b7837"/></pattern></svg>
-      <style>:is([id^="pagepti"], [id^="pticompare"]) path[fill="#1b7837"] { fill: url(#pa-stripes); }</style>'),
+      <style>[id^="pagepti"] path[fill="#1b7837"] { fill: url(#pa-stripes); }</style>'),
     div(id = "opacity-ctrl", title = "Colour layer opacity",
         tags$label(`for` = "layer-opacity", "Layer opacity"),
         tags$input(id = "layer-opacity", type = "range", min = 10, max = 100, value = 85, step = 5,
@@ -241,7 +223,7 @@ ui <- navbarPage(
              tags$input(id = "pa_thr", type = "number", value = 90, min = 5, max = 100, step = 5,
                         `aria-label` = "Protected-area share threshold, percent"),
              span("% of area"), textOutput("pa_note", inline = TRUE))),
-    div(id = "click-hint", "Tip: click a place to see its profile and where it is in Ghana.")
+    div(id = "click-hint", "Tip: click a place to see its profile across the four domains.")
   ),
   tabPanel("Data explorer", mod_dta_explorer2_ui("explorer_page", multi_choice = FALSE,
                                                  map_dwnld_options = c("data", "shapes"),
@@ -250,9 +232,11 @@ ui <- navbarPage(
            fluidRow(mod_ptipage_twocol_ui("pagepti", wt_dwnld_options = c("data", "weights", "shapes"),
                                           map_dwnld_options = "shapes", map_height = "calc(100vh - 52px)",
                                           show_waiter = FALSE, dt_style = "zoom:1; height: calc(95vh - 250px);"))),
-  tabPanel("PTI comparison",
-           fluidRow(lapply(c("first_leaf", "second_leaf"), function(m) column(6, class = "cmp-map",
-             mod_map_pti_leaf_ui(NS("pticompare", m), map_dwnld_options = "shapes", height = "calc(100vh - 52px)"))))),
+  tabPanel("Data and sources",
+           div(class = "doc-page data-page",
+               h2("Data and sources"),
+               p("Every indicator in the dashboard, with a link to its source. Click the name of an indicator to open its map in the Data explorer. All values are brought to the 0.05 degree grid (about 5.5 km); the resolution shown is that of the original data."),
+               DT::DTOutput("sources"))),
   tabPanel("Download",
            div(class = "doc-page",
                h2("Download the data"),
@@ -280,9 +264,7 @@ ui <- navbarPage(
 # - it is loaded into the weights table, so users edit the scheme they see on the map;
 # - saved schemes replace it or are added next to it, and the scheme just saved is shown;
 # - protected places are blanked after the weights table, which otherwise resets to 0.
-# The PTI comparison tab gets the same schemes plus the two in `ready_made`.
-# Returns `note` (how many places are protected and how many have no data) and what the
-# comparison maps need (`cmp_scores`, `cmp_wt`).
+# Returns how many places are protected and how many have no data.
 pti_page <- function(id, base, excluded, active_tab, shapes_path) moduleServer(id, function(input, output, session) {
   pkg    <- asNamespace("devPTIpack")
   shp    <- reactive(shp_dta)
@@ -301,29 +283,24 @@ pti_page <- function(id, base, excluded, active_tab, shapes_path) moduleServer(i
   observeEvent(input[[preset[[1]]$var_code[1]]], load_preset(), once = TRUE)       # table is on screen
   observeEvent(input$weights.reset, session$onFlushed(load_preset, once = TRUE))   # after the package's own reset
 
-  with_schemes <- function(extra = NULL) {
+  wt <- reactive({
+    req(seen[["PTI"]])
     x <- edited()
-    schemes <- c(preset, extra)
+    schemes <- preset
     schemes[names(x$weights_clean)] <- x$weights_clean
     x$weights_clean <- schemes
     for (lv in names(excluded())) x[[lv]][excluded()[[lv]], intersect(ind$var_code, names(x[[lv]]))] <- NA
     x
-  }
-  score <- function(name, wt) {
-    calc <- pkg$mod_calc_pti2_server(name, shp_dta = shp, input_dta = reactive(base), wt_dta = wt)
-    reactive(if (!is.null(calc())) lapply(calc(), function(m) {        # NaN marks protected, NA stays "no data"
-      lv  <- levels[unname(m$admin_level)]
-      if (is.na(lv)) return(m)                              # the empty country level
-      key <- sub("_.*", "Pcod", lv)
-      out <- m$pti_data[[key]] %in% base[[lv]][[key]][excluded()[[lv]]]
-      for (s in grep("^pti_score", names(m$pti_data), value = TRUE)) m$pti_data[[s]][out] <- NaN
-      m
-    }))
-  }
-  as_scheme <- function(w) transform(preset[[1]], weight = dplyr::coalesce(unname(w[var_code]), 0))
-  wt     <- reactive({ req(seen[["PTI"]]); with_schemes() })
-  cmp_wt <- reactive({ req(seen[["PTI comparison"]]); with_schemes(lapply(ready_made, as_scheme)) })
-  scores <- score("pti", wt)
+  })
+  calc   <- pkg$mod_calc_pti2_server("pti", shp_dta = shp, input_dta = reactive(base), wt_dta = wt)
+  scores <- reactive(if (!is.null(calc())) lapply(calc(), function(m) {        # NaN marks protected, NA stays "no data"
+    lv  <- levels[unname(m$admin_level)]
+    if (is.na(lv)) return(m)                              # the empty country level
+    key <- sub("_.*", "Pcod", lv)
+    out <- m$pti_data[[key]] %in% base[[lv]][[key]][excluded()[[lv]]]
+    for (s in grep("^pti_score", names(m$pti_data), value = TRUE)) m$pti_data[[s]][out] <- NaN
+    m
+  }))
   plotted <- pkg$mod_plot_pti2_srv(NULL, shp_dta = shp, map_dta = scores, wt_dta = wt, active_tab = active_tab,
                                    target_tabs = "PTI", metadata_path = NULL, shapes_path = shapes_path)
 
@@ -353,7 +330,7 @@ pti_page <- function(id, base, excluded, active_tab, shapes_path) moduleServer(i
     paste("Share of total weight:", paste0(names(s), " ", round(100 * s / sum(s)), "%", collapse = ", "))
   })
 
-  note <- reactive({
+  reactive({
     lv <- levels[[level_shown()]]
     m  <- Filter(function(m) m$admin_level == level_shown(), req(plotted()$pre_map_dta()))
     on <- vapply(m, function(m) sprintf("%s (%s)", m$pti_codes, m$admin_level), "") %in% unlist(input$leaf_id_groups)
@@ -361,7 +338,6 @@ pti_page <- function(id, base, excluded, active_tab, shapes_path) moduleServer(i
     sprintf("%d of %s %s protected, %d with no data", sum(is.nan(s)), format(nrow(base[[lv]]), big.mark = ","),
             level_word[[lv]], sum(is.na(s) & !is.nan(s)))
   })
-  list(note = note, cmp_scores = score("cmp", cmp_wt), cmp_wt = cmp_wt)
 })
 
 # ---- Server ---------------------------------------------------------------------------------
@@ -376,26 +352,22 @@ server <- function(input, output, session) {
     lapply(inp_dta[unname(levels)], function(d) !is.na(thr) & !is.na(d$pa_share_pct) & d$pa_share_pct >= max(thr, 5))
   }) |> debounce(800)
 
-  pti <- pti_page("pagepti", inp_dta, excluded, active_tab, shapes_path)
-  output$pa_note <- renderText(pti$note())
-
-  mod_pti_comparepage_newsrv("pticompare", shp_dta = reactive(shp_dta), map_dta = pti$cmp_scores, wt_dta = pti$cmp_wt,
-                             active_tab = active_tab, target_tabs = "PTI comparison",
-                             mtdtpdf_path = NULL, shapes_path = shapes_path)
-  # Open each side on one of the ready-made schemes, at grid level
-  Map(function(m, scheme) {
-    map_id <- paste0("pticompare-", m, "-leaf_id")
-    observeEvent(input[[paste0(map_id, "_groups")]], {
-      all <- as.vector(outer(c(names(inp_dta$weights_clean), names(ready_made)), names(levels), sprintf, fmt = "%s (%s)"))
-      show <- sprintf("%s (Grid)", scheme)
-      leaflet::leafletProxy(map_id) |> leaflet::hideGroup(setdiff(all, show)) |> leaflet::showGroup(show)
-    }, once = TRUE)
-  }, c("first_leaf", "second_leaf"), names(ready_made))
+  pa_note <- pti_page("pagepti", inp_dta, excluded, active_tab, shapes_path)
+  output$pa_note <- renderText(pa_note())
 
   mod_dta_explorer2_server("explorer_page", shp_dta = reactive(shp_dta), input_dta = reactive(inp_dta),
                            active_tab = active_tab, target_tabs = "Data explorer",
                            mtdtpdf_path = NULL, shapes_path = shapes_path,
                            data_path = normalizePath("app-data/metadata.xlsx"))
+
+  # Every indicator with its source; a click on the name opens its map (see app.js)
+  output$sources <- DT::renderDT(DT::datatable(
+    with(ind, data.frame(
+      Domain = factor(pillar_name), Indicator = sprintf('<a href="#" class="show-indicator">%s</a>', htmltools::htmlEscape(var_name)),
+      Description = why, Unit = var_units, Period = period, Resolution = resolution,
+      Source = sprintf('<a href="%s" target="_blank" rel="noopener">%s</a>', url, htmltools::htmlEscape(source)))),
+    escape = c(1, 3:6), rownames = FALSE, selection = "none", class = "compact stripe hover",
+    options = list(paging = FALSE, info = FALSE, dom = "ft", order = list(), language = list(search = "Search:"))), server = FALSE)
 
   output$weights_plot <- renderPlot({
     ggplot(weights_long, aes(scheme, indicator, fill = ifelse(weight == 0, NA, weight))) +
@@ -409,10 +381,10 @@ server <- function(input, output, session) {
       theme(panel.grid = element_blank(), axis.text.x = element_text(face = "bold"))
   }, res = 96)
 
-  # Map click -> domain profile, in the two PTI tabs only. Shapes have no layer id, so the clicked level is read from
+  # Map click -> domain profile, in the PTI tab only. Shapes have no layer id, so the clicked level is read from
   # the layer group name, e.g. "Value-addition hubs (District)", and the place from the point.
   observeEvent(input$poly_click, {
-    req(startsWith(input$tabpan, "PTI"))
+    req(input$tabpan == "PTI")
     cl <- input$poly_click
     hit <- regmatches(cl$group, regexpr("\\((Region|District|Grid)\\)\\s*$", cl$group))
     try_levels <- if (length(hit)) levels[[gsub("[() ]", "", hit)]] else rev(unname(levels))
@@ -430,7 +402,7 @@ server <- function(input, output, session) {
     if (lv != "admin1_Region") {
       reg <- place_name("admin1", shp_dta[[lv]]$admin1Pcod[idx[1]])
       dis <- if (lv == "admin3_Grid") place_name("admin2", shp_dta[[lv]]$admin2Pcod[idx[1]])
-      where <- paste(c(if (lv == "admin3_Grid") sprintf("Grid cell at %.2f N, %.2f E", cl$lat, cl$lng) else row$name,
+      where <- paste(c(if (lv == "admin3_Grid") sprintf("Grid cell at %.2f N, %.2f %s", cl$lat, abs(cl$lng), if (cl$lng < 0) "W" else "E") else row$name,
                        dis, paste(reg, "Region")), collapse = ", ")
     }
     doms <- sort(setdiff(names(row), c("pcode", "name")))
@@ -454,10 +426,9 @@ server <- function(input, output, session) {
                margin = list(l = 10, r = 10, t = 30, b = 30)) |>
         config(displayModeBar = FALSE, responsive = TRUE)
     })
-    output$place <- renderPlot(place_map(shp_dta[[lv]][idx[1], ]), res = 96)
     showModal(modalDialog(
-      title = where, easyClose = TRUE, footer = modalButton("Close"), size = "l",
-      fluidRow(column(8, plotlyOutput("radar", height = "380px")), column(4, plotOutput("place", height = "360px"))),
+      title = where, easyClose = TRUE, footer = modalButton("Close"),
+      plotlyOutput("radar", height = "380px"),
       p(class = "fig-note", sprintf(
         "Each score is the average percentile rank of the indicators in that domain among all %s, from 0 to 100. The median place scores 50 and higher is more favourable: ranks are flipped for indicators such as drought, where a high value is bad. The profile does not depend on the weights. A domain with no data is left blank.",
         level_word[[lv]]))
