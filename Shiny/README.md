@@ -5,6 +5,7 @@ Live at https://eman1991.shinyapps.io/ghana-cocoa-potential/ (public; anyone wit
 The dashboard reuses the World Bank `devPTIpack` modules (priority index, comparison,
 data explorer) inside its own page. That page adds:
 
+- two ready-made schemes in the PTI comparison tab (`ready_made` in `app.R`), with the two maps moving together;
 - a domain radar chart (A to D) when you click any region, district or grid cell;
 - a layer-opacity slider;
 - an About & methods tab, with the preset weights and the literature behind them;

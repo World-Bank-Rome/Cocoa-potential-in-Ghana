@@ -73,6 +73,12 @@ inp_dta  <- fct_template_reader("app-data/metadata.xlsx")
 profiles <- readRDS("app-data/profiles.rds")
 ind      <- read.csv("indicators.csv", stringsAsFactors = FALSE)
 levels   <- c(Region = "admin1_Region", District = "admin2_District", Grid = "admin3_Grid")
+# Ready-made schemes for the PTI comparison tab. Production uses suitability now and in 2041-70, not the change
+# indicators of the default scheme: on their own, those favour the north, which has no suitability to lose.
+# Processing keeps the default weights of domains B, C and D.
+ready_made <- list(
+  "Production focus" = c(gaez_si_1140 = 1, gaez_si_4170 = 1, soil_ph = 1, drought_freq_pct = -1, cocoa_ha = 1, pa_share_pct = -1),
+  "Processing focus" = with(ind[ind$ws1 != 0 & !startsWith(ind$pillar_name, "A"), ], setNames(ws1, var_code)))
 level_word <- c(admin1_Region = "regions", admin2_District = "districts", admin3_Grid = "grid cells")
 
 # Logos: every image in www/logos is shown in the top bar (none for now).
@@ -106,18 +112,18 @@ downloads <- data.frame(
 downloads$size <- sprintf("%.1f MB", file.size(file.path("www/downloads", downloads$file)) / 1e6)
 
 # ---- Page ------------------------------------------------------------------------------------
-map_tabs <- c("PTI", "Data explorer")
+fresh <- function(f) paste0(f, "?v=", as.integer(file.mtime(file.path("www", f))))   # reload after an update
 
 ui <- navbarPage(
-  title = brand, windowTitle = app_name, id = "tabpan", selected = "PTI", collapsible = TRUE,
+  title = brand, windowTitle = app_name, id = "tabpan", collapsible = TRUE,
   header = tagList(
     golem_add_external_resources(),
-    tags$head(tags$link(rel = "stylesheet", href = "app.css"), tags$script(src = "app.js")),
+    tags$head(tags$link(rel = "stylesheet", href = fresh("app.css")), tags$script(src = fresh("app.js"))),
     # Green stripes for protected places; places with no data keep the package's grey
     HTML('<svg width="0" height="0" style="position:absolute" aria-hidden="true"><pattern id="pa-stripes" width="5" height="5"
       patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="#e3f3e4"/>
       <rect width="2.4" height="5" fill="#1b7837"/></pattern></svg>
-      <style>#pagepti-leaf_id path[fill="#1b7837"] { fill: url(#pa-stripes); }</style>'),
+      <style>:is([id^="pagepti"], [id^="pticompare"]) path[fill="#1b7837"] { fill: url(#pa-stripes); }</style>'),
     div(id = "opacity-ctrl", title = "Colour layer opacity",
         tags$label(`for` = "layer-opacity", "Layer opacity"),
         tags$input(id = "layer-opacity", type = "range", min = 10, max = 100, value = 85, step = 5,
@@ -131,18 +137,16 @@ ui <- navbarPage(
              span("% of area"), textOutput("pa_note", inline = TRUE))),
     div(id = "click-hint", "Tip: click a place on the map to see its profile across the four domains.")
   ),
+  tabPanel("Data explorer", mod_dta_explorer2_ui("explorer_page", multi_choice = FALSE,
+                                                 map_dwnld_options = c("data", "shapes"),
+                                                 height = "calc(100vh - 52px)")),
   tabPanel("PTI", cicerone::use_cicerone(),
            fluidRow(mod_ptipage_twocol_ui("pagepti", wt_dwnld_options = c("data", "weights", "shapes"),
                                           map_dwnld_options = "shapes", map_height = "calc(100vh - 52px)",
-                                          show_waiter = TRUE, dt_style = "zoom:1; height: calc(95vh - 250px);"))),
-  tabPanel("Data explorer", mod_dta_explorer2_ui("explorer_page", multi_choice = FALSE,
-                                                 height = "calc(100vh - 52px)")),
-  tabPanel("About & methods",
-           div(class = "doc-page",
-               HTML(markdown(about_parts[1])),
-               plotOutput("weights_plot", height = "480px"),
-               p(class = "fig-note", "Weights in the default scheme, with the share of the total weight in brackets. Green raises priority, red lowers it. Indicators with zero weight are not shown but can be added in the PTI tab."),
-               HTML(markdown(about_parts[2])))),
+                                          show_waiter = FALSE, dt_style = "zoom:1; height: calc(95vh - 250px);"))),
+  tabPanel("PTI comparison",
+           fluidRow(lapply(c("first_leaf", "second_leaf"), function(m) column(6, class = "cmp-map",
+             mod_map_pti_leaf_ui(NS("pticompare", m), map_dwnld_options = "shapes", height = "calc(100vh - 52px)"))))),
   tabPanel("Download",
            div(class = "doc-page",
                h2("Download the data"),
@@ -153,7 +157,13 @@ ui <- navbarPage(
                             tags$td(tags$a(href = file.path("downloads", downloads$file[i]), download = NA,
                                            downloads$file[i])),
                             tags$td(downloads$what[i]), tags$td(downloads$size[i]))))),
-               p("The priority scores for a scheme you build can be downloaded from the PTI tab (links above the indicator list).")))
+               p("The priority scores for a scheme you build can be downloaded from the PTI tab (links above the indicator list)."))),
+  tabPanel("About & methods",
+           div(class = "doc-page",
+               HTML(markdown(about_parts[1])),
+               plotOutput("weights_plot", height = "480px"),
+               p(class = "fig-note", "Weights in the default scheme, with the share of the total weight in brackets. Green raises priority, red lowers it. Indicators with zero weight are not shown but can be added in the PTI tab."),
+               HTML(markdown(about_parts[2]))))
 )
 
 # ---- PTI page ---------------------------------------------------------------------------------
@@ -164,18 +174,19 @@ ui <- navbarPage(
 # - it is loaded into the weights table, so users edit the scheme they see on the map;
 # - saved schemes replace it or are added next to it, and the scheme just saved is shown;
 # - protected places are blanked after the weights table, which otherwise resets to 0.
-# Returns a short note on how many places are protected and how many have no data.
+# The PTI comparison tab gets the same schemes plus the two in `ready_made`.
+# Returns `note` (how many places are protected and how many have no data) and what the
+# comparison maps need (`cmp_scores`, `cmp_wt`).
 pti_page <- function(id, base, excluded, active_tab, shapes_path) moduleServer(id, function(input, output, session) {
   pkg    <- asNamespace("devPTIpack")
   shp    <- reactive(shp_dta)
   preset <- base$weights_clean
   base$weights_clean <- NULL
 
-  opened <- pkg$mod_tab_open_first_newserv(NULL, active_tab, "PTI")
+  seen   <- reactiveValues()      # each tab's scores are first computed when the tab is opened
+  observeEvent(active_tab(), seen[[active_tab()]] <- TRUE)
   edited <- pkg$mod_wt_inp_server(NULL, input_dta = reactive(base), shapes_path = shapes_path, mtdtpdf_path = NULL,
                                   plotted_dta = reactive(plotted()$pre_map_dta()))
-  pkg$mod_waiter_newsrv(NULL, show_waiter = TRUE, tab_opened = opened,
-                        hide_invalidator = reactive(req(isTruthy(edited()$curr_wt$weight))))
 
   load_preset <- function() {
     updateTextInput(session, "existing.weights.name", value = names(preset)[1])
@@ -184,23 +195,29 @@ pti_page <- function(id, base, excluded, active_tab, shapes_path) moduleServer(i
   observeEvent(input[[preset[[1]]$var_code[1]]], load_preset(), once = TRUE)       # table is on screen
   observeEvent(input$weights.reset, session$onFlushed(load_preset, once = TRUE))   # after the package's own reset
 
-  wt <- reactive({
+  with_schemes <- function(extra = NULL) {
     x <- edited()
-    schemes <- preset
+    schemes <- c(preset, extra)
     schemes[names(x$weights_clean)] <- x$weights_clean
     x$weights_clean <- schemes
     for (lv in names(excluded())) x[[lv]][excluded()[[lv]], intersect(ind$var_code, names(x[[lv]]))] <- NA
     x
-  })
-  calc    <- pkg$mod_calc_pti2_server(NULL, shp_dta = shp, input_dta = reactive(base), wt_dta = wt)
-  scores  <- reactive(if (!is.null(calc())) lapply(calc(), function(m) {        # NaN marks protected, NA stays "no data"
-    lv  <- levels[unname(m$admin_level)]
-    if (is.na(lv)) return(m)                              # the empty country level
-    key <- sub("_.*", "Pcod", lv)
-    out <- m$pti_data[[key]] %in% base[[lv]][[key]][excluded()[[lv]]]
-    for (s in grep("^pti_score", names(m$pti_data), value = TRUE)) m$pti_data[[s]][out] <- NaN
-    m
-  }))
+  }
+  score <- function(name, wt) {
+    calc <- pkg$mod_calc_pti2_server(name, shp_dta = shp, input_dta = reactive(base), wt_dta = wt)
+    reactive(if (!is.null(calc())) lapply(calc(), function(m) {        # NaN marks protected, NA stays "no data"
+      lv  <- levels[unname(m$admin_level)]
+      if (is.na(lv)) return(m)                              # the empty country level
+      key <- sub("_.*", "Pcod", lv)
+      out <- m$pti_data[[key]] %in% base[[lv]][[key]][excluded()[[lv]]]
+      for (s in grep("^pti_score", names(m$pti_data), value = TRUE)) m$pti_data[[s]][out] <- NaN
+      m
+    }))
+  }
+  as_scheme <- function(w) transform(preset[[1]], weight = dplyr::coalesce(unname(w[var_code]), 0))
+  wt     <- reactive({ req(seen[["PTI"]]); with_schemes() })
+  cmp_wt <- reactive({ req(seen[["PTI comparison"]]); with_schemes(lapply(ready_made, as_scheme)) })
+  scores <- score("pti", wt)
   plotted <- pkg$mod_plot_pti2_srv(NULL, shp_dta = shp, map_dta = scores, wt_dta = wt, active_tab = active_tab,
                                    target_tabs = "PTI", metadata_path = NULL, shapes_path = shapes_path)
 
@@ -230,7 +247,7 @@ pti_page <- function(id, base, excluded, active_tab, shapes_path) moduleServer(i
     paste("Share of total weight:", paste0(names(s), " ", round(100 * s / sum(s)), "%", collapse = ", "))
   })
 
-  reactive({
+  note <- reactive({
     lv <- levels[[level_shown()]]
     m  <- Filter(function(m) m$admin_level == level_shown(), req(plotted()$pre_map_dta()))
     on <- vapply(m, function(m) sprintf("%s (%s)", m$pti_codes, m$admin_level), "") %in% unlist(input$leaf_id_groups)
@@ -238,6 +255,7 @@ pti_page <- function(id, base, excluded, active_tab, shapes_path) moduleServer(i
     sprintf("%d of %s %s protected, %d with no data", sum(is.nan(s)), format(nrow(base[[lv]]), big.mark = ","),
             level_word[[lv]], sum(is.na(s) & !is.nan(s)))
   })
+  list(note = note, cmp_scores = score("cmp", cmp_wt), cmp_wt = cmp_wt)
 })
 
 # ---- Server ---------------------------------------------------------------------------------
@@ -252,8 +270,26 @@ server <- function(input, output, session) {
     lapply(inp_dta[unname(levels)], function(d) !is.na(thr) & !is.na(d$pa_share_pct) & d$pa_share_pct >= max(thr, 5))
   }) |> debounce(800)
 
-  pti_note <- pti_page("pagepti", inp_dta, excluded, active_tab, shapes_path)
-  output$pa_note <- renderText(pti_note())
+  pti <- pti_page("pagepti", inp_dta, excluded, active_tab, shapes_path)
+  output$pa_note <- renderText(pti$note())
+
+  mod_pti_comparepage_newsrv("pticompare", shp_dta = reactive(shp_dta), map_dta = pti$cmp_scores, wt_dta = pti$cmp_wt,
+                             active_tab = active_tab, target_tabs = "PTI comparison",
+                             mtdtpdf_path = NULL, shapes_path = shapes_path)
+  # Open each side on one of the ready-made schemes, at grid level
+  Map(function(m, scheme) {
+    map_id <- paste0("pticompare-", m, "-leaf_id")
+    observeEvent(input[[paste0(map_id, "_groups")]], {
+      all <- as.vector(outer(c(names(inp_dta$weights_clean), names(ready_made)), names(levels), sprintf, fmt = "%s (%s)"))
+      show <- sprintf("%s (Grid)", scheme)
+      leaflet::leafletProxy(map_id) |> leaflet::hideGroup(setdiff(all, show)) |> leaflet::showGroup(show)
+    }, once = TRUE)
+  }, c("first_leaf", "second_leaf"), names(ready_made))
+
+  # Start the data explorer on where cocoa grows today
+  observeEvent(input[["explorer_page-indicators"]],
+               shinyWidgets::updatePickerInput(session, "explorer_page-indicators", selected = "Cocoa share of land (2023)"),
+               once = TRUE)
 
   mod_dta_explorer2_server("explorer_page", shp_dta = reactive(shp_dta), input_dta = reactive(inp_dta),
                            active_tab = active_tab, target_tabs = "Data explorer",
