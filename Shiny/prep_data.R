@@ -118,7 +118,10 @@ cells <- tibble(
   bheight_m = raw$ghsl_bheight_mean_pos_m_2018,
   # D. environmental safeguards
   pa_share_pct = raw$pa_percent
-) |> mutate(across(everything(), ~ ifelse(is.finite(.x), .x, NA)))
+) |>
+  # iSDAsoil has no estimate over Lake Volta; the extraction stored 0 there, so treat it as missing
+  mutate(across(starts_with("soil_"), ~ ifelse(soil_ph == 0, NA, .x), .names = "{.col}")) |>
+  mutate(across(everything(), ~ ifelse(is.finite(.x), .x, NA)))
 
 missing_cols <- setdiff(c(ind$var_code, ind$weight_col[ind$weight_col != ""]), names(cells))
 if (length(missing_cols)) stop("In indicators.csv but not computed: ", paste(missing_cols, collapse = ", "))
